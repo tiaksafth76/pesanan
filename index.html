@@ -1,450 +1,522 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="id">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Order Kalender & Hitung Ongkir</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pemesanan Kalender 2027</title>
   <style>
     :root {
-      --primary: #0f766e;
-      --primary-dark: #115e59;
-      --bg: #f8fafc;
+      --bg: #f6f7f9;
       --card: #ffffff;
-      --text: #1e293b;
-      --muted: #64748b;
-      --border: #e2e8f0;
-      --danger: #dc2626;
+      --ink: #111827;
+      --muted: #6b7280;
+      --line: #e5e7eb;
+      --brand: #0f766e;
+      --brand-dark: #115e59;
+      --brand-soft: #ccfbf1;
+      --ok: #15803d;
+      --ok-soft: #dcfce7;
+      --warn: #b45309;
+      --warn-soft: #fef3c7;
+      --bad: #b91c1c;
+      --bad-soft: #fee2e2;
+      --radius: 14px;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
-    body { background: var(--bg); color: var(--text); padding: 16px; line-height: 1.5; }
-    .container { max-width: 900px; margin: 0 auto; }
-
-    header {
-      display: flex; justify-content: space-between; align-items: center;
-      margin-bottom: 16px; padding-bottom: 12px; border-bottom: 2px dashed var(--border);
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.45;
     }
-    header h1 { font-size: 1.35rem; color: var(--primary-dark); }
-    .btn {
-      background: var(--primary); color: #fff; border: none; padding: 8px 14px;
-      border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.9rem;
-    }
-    .btn:hover { background: var(--primary-dark); }
-    .btn-outline { background: transparent; color: var(--primary); border: 1px solid var(--primary); }
-    .btn-danger { background: var(--danger); }
-    .btn-sm { padding: 5px 10px; font-size: 0.8rem; }
-
+    .wrap { max-width: 600px; margin: 0 auto; padding: 16px 14px 64px; }
+    header { padding: 6px 0 14px; }
+    .brand-title { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }
+    .brand-sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
     .card {
-      background: var(--card); border: 1px solid var(--border);
-      border-radius: 12px; padding: 16px; margin-bottom: 16px;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.03);
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 14px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.03);
     }
-    .card h2 { font-size: 1.05rem; margin-bottom: 12px; color: var(--primary-dark); }
-
-    .cal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-    .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; text-align: center; }
-    .cal-day-name { font-size: 0.75rem; font-weight: 700; color: var(--muted); padding-bottom: 4px; }
-    .cal-cell {
-      padding: 8px 4px; border: 1px solid var(--border); border-radius: 8px;
-      cursor: pointer; min-height: 52px; display: flex; flex-direction: column;
-      justify-content: space-between; background: #fff; font-size: 0.85rem;
+    h2 { margin: 0 0 8px; font-size: 16px; }
+    label { display: block; font-size: 12.5px; font-weight: 600; color: var(--muted); margin: 11px 0 4px; }
+    input, select, textarea {
+      width: 100%;
+      padding: 11px 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      font-size: 14px;
+      background: #fff;
+      color: var(--ink);
+      font-family: inherit;
     }
-    .cal-cell:hover { border-color: var(--primary); }
-    .cal-cell.empty { background: transparent; border: none; cursor: default; }
-    .cal-cell.selected { border: 2px solid var(--primary); background: #f0fdfa; font-weight: 700; }
-    .cal-cell.full { background: #fef2f2; color: #991b1b; border-color: #fecaca; }
-    .cal-cell.libur { background: #f1f5f9; color: #64748b; }
-    .cal-badge { font-size: 0.65rem; padding: 1px 4px; border-radius: 4px; margin-top: 2px; }
-
-    #map { height: 280px; width: 100%; border-radius: 10px; border: 1px solid var(--border); margin-bottom: 12px; }
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    @media (max-width: 640px) { .grid-2 { grid-template-columns: 1fr; } }
-
-    label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 4px; color: var(--text); }
-    input, select {
-      width: 100%; padding: 8px 10px; border: 1px solid var(--border);
-      border-radius: 8px; font-size: 0.9rem; margin-bottom: 10px;
+    textarea { min-height: 76px; resize: vertical; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    @media (max-width: 480px) { .grid2 { grid-template-columns: 1fr; } }
+    .btn {
+      width: 100%;
+      padding: 12px 14px;
+      border: none;
+      border-radius: 11px;
+      background: var(--brand);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      margin-top: 12px;
     }
-
-    .summary-box {
-      background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 10px;
-      padding: 12px; margin-top: 8px;
+    .btn:hover { background: var(--brand-dark); }
+    .btn:disabled { background: #9ca3af; cursor: not-allowed; }
+    .btn-ghost {
+      background: #fff;
+      color: var(--ink);
+      border: 1px solid var(--line);
+      margin-top: 8px;
     }
-    .summary-row { display: flex; justify-content: space-between; font-size: 0.9rem; margin-bottom: 4px; }
-    .summary-total { font-size: 1.15rem; font-weight: 800; color: var(--primary-dark); border-top: 1px dashed #99f6e4; padding-top: 6px; margin-top: 6px; }
-
-    .modal-overlay {
-      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5);
-      justify-content: center; align-items: center; padding: 16px; z-index: 9999;
+    .btn-ghost:hover { background: #f9fafb; }
+    .btn-wa {
+      display: block;
+      text-align: center;
+      text-decoration: none;
+      background: #16a34a;
+      color: #fff;
+      padding: 12px 14px;
+      border-radius: 11px;
+      font-weight: 700;
+      margin-top: 10px;
     }
-    .modal-overlay.active { display: flex; }
-    .modal-content {
-      background: #fff; border-radius: 12px; padding: 20px; width: 100%; max-width: 520px;
-      max-height: 90vh; overflow-y: auto;
+    .suggest-box {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      margin-top: 6px;
+      background: #fff;
+      overflow: hidden;
+      display: none;
     }
-    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-    .admin-section { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 12px; }
+    .suggest-item {
+      padding: 9px 11px;
+      font-size: 13px;
+      border-bottom: 1px solid var(--line);
+      cursor: pointer;
+    }
+    .suggest-item:last-child { border-bottom: none; }
+    .suggest-item:hover { background: #f0fdfa; }
+    .pill {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--brand-soft);
+      color: var(--brand-dark);
+    }
+    .note {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+    .alert {
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      margin-top: 10px;
+    }
+    .alert-bad { background: var(--bad-soft); color: var(--bad); border: 1px solid #fecaca; }
+    .alert-warn { background: var(--warn-soft); color: var(--warn); border: 1px solid #fde68a; }
+    .alert-ok { background: var(--ok-soft); color: var(--ok); border: 1px solid #86efac; }
+    .summary-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 6px 0;
+      border-bottom: 1px dashed var(--line);
+      font-size: 13.5px;
+    }
+    .summary-row:last-child { border-bottom: none; font-weight: 800; font-size: 15px; }
+    .rate-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px 11px;
+      margin-top: 7px;
+      cursor: pointer;
+    }
+    .rate-item.active { border-color: var(--brand); background: #f0fdfa; }
+    .rate-left { font-size: 13px; }
+    .rate-right { font-weight: 800; font-size: 13.5px; white-space: nowrap; }
+    .hidden { display: none !important; }
   </style>
 </head>
 <body>
+  <div class="wrap">
+    <header>
+      <div class="brand-title">Pemesanan Kalender 2027</div>
+      <div class="brand-sub">Pon.Pes Darussalam Purwokerto • Isi data di bawah untuk memesan</div>
+    </header>
 
-<div class="container">
-  <header>
-    <div>
-      <h1 id="siteTitle">Order Kalender & Ongkir</h1>
-      <small style="color: var(--muted);" id="originLabel">Titik Patokan: Purwokerto / Banyumas</small>
-    </div>
-    <button class="btn btn-outline btn-sm" onclick="openAdminModal()">Admin</button>
-  </header>
+    <div id="formCard" class="card">
+      <h2>Data Pemesan</h2>
+      <label for="nama">Nama Lengkap *</label>
+      <input id="nama" type="text" placeholder="Contoh: Ahmad Fauzi" autocomplete="name" />
 
-  <div class="card">
-    <div class="cal-header">
-      <button class="btn btn-outline btn-sm" onclick="changeMonth(-1)">&larr; Prev</button>
-      <h2 id="calMonthTitle" style="margin:0;">Bulan Tahun</h2>
-      <button class="btn btn-outline btn-sm" onclick="changeMonth(1)">Next &rarr;</button>
+      <div class="grid2">
+        <div>
+          <label for="wa">Nomor WhatsApp *</label>
+          <input id="wa" type="tel" placeholder="Contoh: 081234567890" autocomplete="tel" />
+        </div>
+        <div>
+          <label for="qty">Jumlah Kalender (pcs) *</label>
+          <input id="qty" type="number" min="1" max="500" value="1" />
+        </div>
+      </div>
+
+      <label for="metode">Metode Pengambilan / Pengiriman</label>
+      <select id="metode">
+        <option value="ekspedisi">Kirim Ekspedisi</option>
+        <option value="ambil_sendiri">Ambil Sendiri di Pondok</option>
+      </select>
+
+      <div id="shippingBlock">
+        <label for="cariLokasi">Cari Kecamatan / Kelurahan / Kota Tujuan</label>
+        <input id="cariLokasi" type="text" placeholder="Ketik minimal 3 huruf, mis. Purwokerto" autocomplete="off" />
+        <div id="suggestBox" class="suggest-box"></div>
+        <div id="lokasiTerpilih" class="note"></div>
+
+        <button id="btnCekOngkir" type="button" class="btn btn-ghost" style="display:none;">
+          Cek Estimasi Ongkir
+        </button>
+
+        <div id="rateStatus" class="note"></div>
+        <div id="rateList"></div>
+
+        <label for="alamat">Alamat Lengkap Penerima *</label>
+        <textarea id="alamat" placeholder="Jalan, RT/RW, nomor rumah, patokan"></textarea>
+      </div>
+
+      <label for="catatan">Catatan Tambahan (Opsional)</label>
+      <input id="catatan" type="text" placeholder="Misal: titip di pos / nama penerima lain" />
+
+      <div id="ringkasan" class="card" style="margin: 14px 0 0; background: #f9fafb;">
+        <div class="summary-row"><span>Jumlah</span><span id="sumQty">1 pcs (~300 gr)</span></div>
+        <div id="rowSubtotal" class="summary-row hidden"><span>Subtotal Kalender</span><span id="sumSubtotal">Rp0</span></div>
+        <div id="rowOngkir" class="summary-row"><span>Estimasi Ongkir</span><span id="sumOngkir">Konfirmasi admin</span></div>
+        <div id="rowTotal" class="summary-row hidden"><span>Total Estimasi</span><span id="sumTotal">Rp0</span></div>
+      </div>
+      <div class="note">
+        Estimasi ongkir mengacu tarif dasar ekspedisi; berat final dicek ulang saat pengemasan.
+      </div>
+
+      <div id="formMsg"></div>
+
+      <button id="btnSubmit" type="button" class="btn">Kirim Pesanan</button>
     </div>
-    <div class="cal-grid" id="calDaysHeader"></div>
-    <div class="cal-grid" id="calGrid"></div>
-    <p id="selectedDateInfo" style="margin-top: 10px; font-size: 0.85rem; color: var(--muted);">
-      Klik salah satu tanggal di atas untuk memilih jadwal.
-    </p>
+
+    <div id="doneCard" class="card hidden">
+      <span class="pill">Pesanan Terkirim</span>
+      <h2 style="margin-top:8px;">Terima kasih, pesanan Anda sudah dicatat</h2>
+      <div id="doneSummary" style="margin-top:10px;"></div>
+      <a id="btnWaFallback" class="btn-wa hidden" target="_blank" rel="noopener">Konfirmasi via WhatsApp Admin</a>
+      <button id="btnNewOrder" type="button" class="btn btn-ghost">Buat Pesanan Baru</button>
+    </div>
   </div>
 
-  <div class="card">
-    <h2>Tentukan Alamat Tujuan (Geser atau Klik Peta)</h2>
-    <div id="map"></div>
-    <div class="grid-2">
-      <div>
-        <label>Nama Pemesan</label>
-        <input type="text" id="custName" placeholder="Contoh: Budi" />
-      </div>
-      <div>
-        <label>Catatan / Patokan Rumah</label>
-        <input type="text" id="custNote" placeholder="Contoh: Depan Masjid, pagar hitam" />
-      </div>
-    </div>
-
-    <div class="summary-box">
-      <div class="summary-row">
-        <span>Tanggal Dipilih:</span>
-        <strong id="sumDate">-</strong>
-      </div>
-      <div class="summary-row">
-        <span>Jarak dari Titik Patokan:</span>
-        <strong id="sumDistance">0 km</strong>
-      </div>
-      <div class="summary-row">
-        <span>Aturan Tarif:</span>
-        <span id="sumRule">-</span>
-      </div>
-      <div class="summary-row summary-total">
-        <span>Estimasi Ongkir:</span>
-        <span id="sumCost">Rp0</span>
-      </div>
-    </div>
-
-    <button class="btn" style="width: 100%; margin-top: 12px; padding: 12px;" onclick="sendToWhatsApp()">
-      Pesan via WhatsApp
-    </button>
-  </div>
-</div>
-
-<!-- MODAL ADMIN -->
-<div class="modal-overlay" id="adminModal">
-  <div class="modal-content">
-    <div class="modal-header">
-      <h2 style="margin:0;">Panel Admin</h2>
-      <button class="btn btn-outline btn-sm" onclick="closeAdminModal()">Tutup</button>
-    </div>
-
-    <div id="adminLoginView">
-      <label>Masukkan PIN Admin (Default: 1234)</label>
-      <input type="password" id="adminPinInput" placeholder="Masukkan PIN" />
-      <button class="btn" style="width: 100%;" onclick="verifyAdmin()">Masuk Admin</button>
-    </div>
-
-    <div id="adminDashboardView" style="display:none;">
-      <label>Judul Website</label>
-      <input type="text" id="admTitle" />
-
-      <label>Nomor WhatsApp Tujuan (Format 628...)</label>
-      <input type="text" id="admWa" placeholder="6281234567890" />
-
-      <div class="grid-2">
-        <div>
-          <label>Latitude Patokan (Origin)</label>
-          <input type="number" step="any" id="admLat" />
-        </div>
-        <div>
-          <label>Longitude Patokan (Origin)</label>
-          <input type="number" step="any" id="admLng" />
-        </div>
-      </div>
-
-      <div class="grid-2">
-        <div>
-          <label>Jarak Gratis Ongkir (km)</label>
-          <input type="number" step="0.5" id="admFreeKm" />
-        </div>
-        <div>
-          <label>Tarif per km (Rp)</label>
-          <input type="number" step="500" id="admRatePerKm" />
-        </div>
-      </div>
-
-      <button class="btn" style="width:100%;" onclick="saveAdminSettings()">Simpan Pengaturan</button>
-
-      <div class="admin-section">
-        <h3 style="font-size:0.95rem; margin-bottom:8px;">Edit Status Tanggal</h3>
-        <input type="date" id="admEditDate" />
-        <select id="admEditStatus">
-          <option value="tersedia">Tersedia (Normal)</option>
-          <option value="full">Penuh (Merah)</option>
-          <option value="libur">Libur (Abu-abu)</option>
-        </select>
-        <input type="text" id="admEditNote" placeholder="Catatan singkat (misal: Sisa 2 slot)" />
-        <button class="btn btn-outline" style="width:100%;" onclick="saveDateStatus()">Simpan Status Tanggal</button>
-      </div>
-
-      <div class="admin-section" style="display:flex; gap:8px;">
-        <button class="btn btn-danger btn-sm" style="flex:1;" onclick="resetAllData()">Reset Default</button>
-      </div>
-    </div>
-  </div>
-</div>
-
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script>
-  // Key localStorage diberi prefix order_ agar tidak bentrok dengan web kalender utama
-  const STORAGE_KEY_CONFIG = "order_app_config";
-  const STORAGE_KEY_EVENTS = "order_app_events";
-
-  const DEFAULT_PIN = "1234";
-  const DEFAULT_CONFIG = {
-    title: "Order Kalender & Ongkir",
-    waNumber: "6281234567890",
-    originLat: -7.4244,
-    originLng: 109.2302,
-    freeKm: 2,
-    ratePerKm: 3000
-  };
-
-  let config = JSON.parse(localStorage.getItem(STORAGE_KEY_CONFIG)) || { ...DEFAULT_CONFIG };
-  let dateEvents = JSON.parse(localStorage.getItem(STORAGE_KEY_EVENTS)) || {};
-
-  let currentYear = new Date().getFullYear();
-  let currentMonth = new Date().getMonth();
-  let selectedDateStr = "";
-  let destLat = config.originLat + 0.01;
-  let destLng = config.originLng + 0.01;
-  let calculatedDist = 0;
-  let calculatedCost = 0;
-
-  const map = L.map("map").setView([config.originLat, config.originLng], 13);
-  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    attribution: "&copy; OpenStreetMap"
-  }).addTo(map);
-
-  let originMarker = L.marker([config.originLat, config.originLng]).addTo(map)
-    .bindPopup("<b>Titik Patokan (Origin)</b>").openPopup();
-
-  let destMarker = L.marker([destLat, destLng], { draggable: true }).addTo(map)
-    .bindPopup("<b>Geser ke alamat tujuan</b>");
-
-  let routeLine = L.polyline([[config.originLat, config.originLng], [destLat, destLng]], {
-    color: "#0f766e", weight: 3, dashArray: "6, 6"
-  }).addTo(map);
-
-  destMarker.on("dragend", function (e) {
-    const pos = e.target.getLatLng();
-    destLat = pos.lat;
-    destLng = pos.lng;
-    updateShipping();
-  });
-
-  map.on("click", function (e) {
-    destLat = e.latlng.lat;
-    destLng = e.latlng.lng;
-    destMarker.setLatLng([destLat, destLng]);
-    updateShipping();
-  });
-
-  function getDistanceKm(lat1, lon1, lat2, lon2) {
-    const R = 6371;
-    const dLat = (lat2 - lat1) * Math.PI / 180;
-    const dLon = (lon2 - lon1) * Math.PI / 180;
-    const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-              Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-              Math.sin(dLon / 2) * Math.sin(dLon / 2);
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    return R * c;
-  }
-
-  function formatRupiah(num) {
-    return "Rp" + Math.round(num).toLocaleString("id-ID");
-  }
-
-  function updateShipping() {
-    routeLine.setLatLngs([[config.originLat, config.originLng], [destLat, destLng]]);
-    calculatedDist = getDistanceKm(config.originLat, config.originLng, destLat, destLng);
-
-    if (calculatedDist <= config.freeKm) {
-      calculatedCost = 0;
-    } else {
-      const extraKm = Math.ceil(calculatedDist - config.freeKm);
-      calculatedCost = extraKm * config.ratePerKm;
-    }
-
-    document.getElementById("sumDistance").innerText = calculatedDist.toFixed(2) + " km";
-    document.getElementById("sumRule").innerText = `Gratis s/d ${config.freeKm} km, lalu ${formatRupiah(config.ratePerKm)}/km`;
-    document.getElementById("sumCost").innerText = formatRupiah(calculatedCost);
-    document.getElementById("siteTitle").innerText = config.title;
-    document.getElementById("originLabel").innerText = `Titik Patokan: ${config.originLat.toFixed(4)}, ${config.originLng.toFixed(4)}`;
-  }
-
-  const dayNames = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
-  const monthNames = ["Januari", "Februari", "Maret", "April", "Mei", "Juni",
-                      "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
-
-  document.getElementById("calDaysHeader").innerHTML = dayNames.map(d => `<div class="cal-day-name">${d}</div>`).join("");
-
-  function renderCalendar() {
-    document.getElementById("calMonthTitle").innerText = `${monthNames[currentMonth]} ${currentYear}`;
-    const firstDay = new Date(currentYear, currentMonth, 1).getDay();
-    const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
-    const grid = document.getElementById("calGrid");
-    grid.innerHTML = "";
-
-    for (let i = 0; i < firstDay; i++) {
-      grid.innerHTML += `<div class="cal-cell empty"></div>`;
-    }
-
-    for (let d = 1; d <= daysInMonth; d++) {
-      const dateStr = `${currentYear}-${String(currentMonth + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-      const ev = dateEvents[dateStr];
-      let cls = "cal-cell";
-      let badge = "";
-
-      if (ev?.status === "full") { cls += " full"; badge = `<span class="cal-badge">Penuh</span>`; }
-      else if (ev?.status === "libur") { cls += " libur"; badge = `<span class="cal-badge">Libur</span>`; }
-      if (selectedDateStr === dateStr) cls += " selected";
-
-      const cell = document.createElement("div");
-      cell.className = cls;
-      cell.innerHTML = `<div>${d}</div>${badge}`;
-      cell.onclick = () => selectDate(dateStr, ev);
-      grid.appendChild(cell);
-    }
-  }
-
-  function selectDate(dateStr, ev) {
-    selectedDateStr = dateStr;
-    document.getElementById("sumDate").innerText = dateStr;
-    const info = document.getElementById("selectedDateInfo");
-    if (ev && ev.note) {
-      info.innerText = `Tanggal ${dateStr} (${ev.status}): ${ev.note}`;
-    } else if (ev) {
-      info.innerText = `Tanggal ${dateStr} status: ${ev.status}`;
-    } else {
-      info.innerText = `Tanggal ${dateStr} tersedia untuk pemesanan.`;
-    }
-    renderCalendar();
-  }
-
-  function changeMonth(delta) {
-    currentMonth += delta;
-    if (currentMonth < 0) { currentMonth = 11; currentYear--; }
-    if (currentMonth > 11) { currentMonth = 0; currentYear++; }
-    renderCalendar();
-  }
-
-  function sendToWhatsApp() {
-    if (!selectedDateStr) return alert("Silakan pilih tanggal di kalender terlebih dahulu.");
-    const name = document.getElementById("custName").value.trim() || "-";
-    const note = document.getElementById("custNote").value.trim() || "-";
-    const mapsLink = `https://www.google.com/maps?q=${destLat.toFixed(6)},${destLng.toFixed(6)}`;
-
-    const text = `Halo, saya ingin pesan jadwal:
-- Nama: ${name}
-- Tanggal: ${selectedDateStr}
-- Jarak: ${calculatedDist.toFixed(2)} km
-- Estimasi Ongkir: ${formatRupiah(calculatedCost)}
-- Catatan: ${note}
-- Link Lokasi: ${mapsLink}`;
-
-    const url = `https://wa.me/${config.waNumber}?text=${encodeURIComponent(text)}`;
-    window.open(url, "_blank");
-  }
-
-  function openAdminModal() {
-    document.getElementById("adminModal").classList.add("active");
-    document.getElementById("adminLoginView").style.display = "block";
-    document.getElementById("adminDashboardView").style.display = "none";
-    document.getElementById("adminPinInput").value = "";
-  }
-
-  function closeAdminModal() {
-    document.getElementById("adminModal").classList.remove("active");
-  }
-
-  function verifyAdmin() {
-    if (document.getElementById("adminPinInput").value === DEFAULT_PIN) {
-      document.getElementById("adminLoginView").style.display = "none";
-      document.getElementById("adminDashboardView").style.display = "block";
-
-      document.getElementById("admTitle").value = config.title;
-      document.getElementById("admWa").value = config.waNumber;
-      document.getElementById("admLat").value = config.originLat;
-      document.getElementById("admLng").value = config.originLng;
-      document.getElementById("admFreeKm").value = config.freeKm;
-      document.getElementById("admRatePerKm").value = config.ratePerKm;
-    } else {
-      alert("PIN salah!");
-    }
-  }
-
-  function saveAdminSettings() {
-    config = {
-      title: document.getElementById("admTitle").value.trim() || DEFAULT_CONFIG.title,
-      waNumber: document.getElementById("admWa").value.trim() || DEFAULT_CONFIG.waNumber,
-      originLat: parseFloat(document.getElementById("admLat").value) || DEFAULT_CONFIG.originLat,
-      originLng: parseFloat(document.getElementById("admLng").value) || DEFAULT_CONFIG.originLng,
-      freeKm: parseFloat(document.getElementById("admFreeKm").value) || 0,
-      ratePerKm: parseFloat(document.getElementById("admRatePerKm").value) || 0
+  <script>
+    // Sesuaikan nilai di bawah ini sebelum dipakai publik
+    const CONFIG = {
+      unitPrice: 0,           // Isi harga per kalender (Rp), mis. 35000. Biarkan 0 jika belum ditampilkan
+      weightGramsPerPcs: 300, // Estimasi berat 1 kalender dalam gram
+      adminWa: ''             // Isi WA admin format 628..., mis. '6281234567890'
     };
-    localStorage.setItem(STORAGE_KEY_CONFIG, JSON.stringify(config));
-    originMarker.setLatLng([config.originLat, config.originLng]);
-    map.setView([config.originLat, config.originLng], 13);
-    updateShipping();
-    alert("Pengaturan berhasil disimpan!");
-  }
 
-  function saveDateStatus() {
-    const dateVal = document.getElementById("admEditDate").value;
-    if (!dateVal) return alert("Pilih tanggal terlebih dahulu!");
-    const status = document.getElementById("admEditStatus").value;
-    const note = document.getElementById("admEditNote").value.trim();
+    const $ = (id) => document.getElementById(id);
+    const fmtRp = (n) => 'Rp' + Number(n || 0).toLocaleString('id-ID');
 
-    if (status === "tersedia" && !note) {
-      delete dateEvents[dateVal];
-    } else {
-      dateEvents[dateVal] = { status, note };
+    let selectedLocation = null; // { id, label }
+    let selectedRate = null;     // { code, service, cost, etd, name }
+    let searchTimer = null;
+
+    function getQty() {
+      const v = Math.floor(Number($('qty').value || 1));
+      return Math.max(1, Math.min(500, v));
     }
-    localStorage.setItem(STORAGE_KEY_EVENTS, JSON.stringify(dateEvents));
-    renderCalendar();
-    alert(`Status tanggal ${dateVal} berhasil diperbarui!`);
-  }
 
-  function resetAllData() {
-    if (confirm("Kembalikan semua pengaturan dan jadwal ke awal?")) {
-      localStorage.removeItem(STORAGE_KEY_CONFIG);
-      localStorage.removeItem(STORAGE_KEY_EVENTS);
-      location.reload();
+    function getTotalWeightGrams() {
+      return getQty() * CONFIG.weightGramsPerPcs;
     }
-  }
 
-  renderCalendar();
-  updateShipping();
-</script>
+    function updateSummary() {
+      const qty = getQty();
+      const weight = getTotalWeightGrams();
+      const metode = $('metode').value;
+      $('sumQty').textContent = `${qty} pcs (~${weight.toLocaleString('id-ID')} gr)`;
+
+      const subtotal = CONFIG.unitPrice > 0 ? qty * CONFIG.unitPrice : 0;
+      const ongkir = metode === 'ambil_sendiri' ? 0 : (selectedRate ? selectedRate.cost : 0);
+
+      if (subtotal > 0) {
+        $('rowSubtotal').classList.remove('hidden');
+        $('rowTotal').classList.remove('hidden');
+        $('sumSubtotal').textContent = fmtRp(subtotal);
+        $('sumTotal').textContent = fmtRp(subtotal + ongkir);
+      } else {
+        $('rowSubtotal').classList.add('hidden');
+        $('rowTotal').classList.add('hidden');
+      }
+
+      if (metode === 'ambil_sendiri') {
+        $('rowOngkir').classList.add('hidden');
+      } else {
+        $('rowOngkir').classList.remove('hidden');
+        $('sumOngkir').textContent = selectedRate
+          ? `${fmtRp(selectedRate.cost)} (${selectedRate.code} ${selectedRate.service})`
+          : 'Konfirmasi admin';
+      }
+    }
+
+    $('qty').addEventListener('input', () => {
+      selectedRate = null;
+      $('rateList').innerHTML = '';
+      if (selectedLocation) {
+        $('rateStatus').textContent = 'Jumlah berubah — klik "Cek Estimasi Ongkir" untuk menghitung ulang.';
+        $('btnCekOngkir').style.display = 'block';
+      }
+      updateSummary();
+    });
+
+    $('metode').addEventListener('change', () => {
+      const isPickup = $('metode').value === 'ambil_sendiri';
+      $('shippingBlock').classList.toggle('hidden', isPickup);
+      updateSummary();
+    });
+
+    $('cariLokasi').addEventListener('input', () => {
+      const q = $('cariLokasi').value.trim();
+      clearTimeout(searchTimer);
+      selectedLocation = null;
+      selectedRate = null;
+      $('lokasiTerpilih').textContent = '';
+      $('rateList').innerHTML = '';
+      $('rateStatus').textContent = '';
+      $('btnCekOngkir').style.display = 'none';
+      updateSummary();
+
+      if (q.length < 3) {
+        $('suggestBox').style.display = 'none';
+        $('suggestBox').innerHTML = '';
+        return;
+      }
+
+      searchTimer = setTimeout(async () => {
+        try {
+          const res = await fetch(`/api/ongkir?search=${encodeURIComponent(q)}`);
+          const data = await res.json();
+          if (!data.ok) {
+            $('suggestBox').style.display = 'none';
+            if (data.configured === false) {
+              $('rateStatus').textContent = 'Cek ongkir otomatis belum diaktifkan; ongkir akan dikonfirmasi admin.';
+            } else {
+              $('rateStatus').textContent = data.error || 'Gagal mencari lokasi.';
+            }
+            return;
+          }
+
+          const items = Array.isArray(data.data) ? data.data : [];
+          if (!items.length) {
+            $('suggestBox').style.display = 'block';
+            $('suggestBox').innerHTML = '<div class="suggest-item" style="color:#6b7280;cursor:default;">Lokasi tidak ditemukan. Coba ketik nama kecamatan/kota lain.</div>';
+            return;
+          }
+
+          $('suggestBox').innerHTML = items.map((item, idx) =>
+            `<div class="suggest-item" data-idx="${idx}">${item.label}</div>`
+          ).join('');
+          $('suggestBox').style.display = 'block';
+
+          $('suggestBox').querySelectorAll('.suggest-item').forEach((el) => {
+            el.addEventListener('click', () => {
+              const chosen = items[Number(el.dataset.idx)];
+              if (!chosen) return;
+              selectedLocation = chosen;
+              $('cariLokasi').value = chosen.label;
+              $('lokasiTerpilih').textContent = `Area terpilih: ${chosen.label}`;
+              $('suggestBox').style.display = 'none';
+              $('btnCekOngkir').style.display = 'block';
+              $('rateStatus').textContent = 'Klik tombol di atas untuk melihat estimasi tarif.';
+            });
+          });
+        } catch {
+          $('rateStatus').textContent = 'Gagal memuat daftar lokasi. Ongkir akan dikonfirmasi admin.';
+        }
+      }, 450);
+    });
+
+    $('btnCekOngkir').addEventListener('click', async () => {
+      if (!selectedLocation) return;
+      $('btnCekOngkir').disabled = true;
+      $('btnCekOngkir').textContent = 'Menghitung estimasi...';
+      $('rateStatus').textContent = '';
+      $('rateList').innerHTML = '';
+      selectedRate = null;
+      updateSummary();
+
+      try {
+        const res = await fetch('/api/ongkir', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            destination_id: selectedLocation.id,
+            weight: getTotalWeightGrams()
+          })
+        });
+        const data = await res.json();
+        if (!data.ok || !Array.isArray(data.data) || !data.data.length) {
+          $('rateStatus').textContent = data.error || 'Tarif belum tersedia untuk rute ini; ongkir akan dikonfirmasi admin.';
+          return;
+        }
+
+        const topRates = data.data.slice(0, 8);
+        $('rateList').innerHTML = topRates.map((r, i) => `
+          <div class="rate-item" data-idx="${i}">
+            <div class="rate-left">
+              <strong>${r.code} ${r.service}</strong>
+              <div style="font-size:11.5px;color:#6b7280;">${r.description || r.name}${r.etd ? ' • Est. ' + r.etd : ''}</div>
+            </div>
+            <div class="rate-right">${fmtRp(r.cost)}</div>
+          </div>
+        `).join('');
+
+        $('rateList').querySelectorAll('.rate-item').forEach((el) => {
+          el.addEventListener('click', () => {
+            $('rateList').querySelectorAll('.rate-item').forEach((x) => x.classList.remove('active'));
+            el.classList.add('active');
+            selectedRate = topRates[Number(el.dataset.idx)];
+            updateSummary();
+          });
+        });
+
+        $('rateStatus').textContent = `Menampilkan estimasi untuk berat ~${getTotalWeightGrams().toLocaleString('id-ID')} gr. Pilih salah satu layanan:`;
+      } catch {
+        $('rateStatus').textContent = 'Gagal menghitung ongkir. Ongkir akan dikonfirmasi admin.';
+      } finally {
+        $('btnCekOngkir').disabled = false;
+        $('btnCekOngkir').textContent = 'Cek Estimasi Ongkir';
+      }
+    });
+
+    function showMsg(type, text) {
+      $('formMsg').innerHTML = `<div class="alert alert-${type}">${text}</div>`;
+    }
+
+    $('btnSubmit').addEventListener('click', async () => {
+      $('formMsg').innerHTML = '';
+      const nama = $('nama').value.trim();
+      const wa = $('wa').value.trim();
+      const qty = getQty();
+      const metode = $('metode').value;
+      const alamat = $('alamat').value.trim();
+      const catatan = $('catatan').value.trim();
+
+      if (!nama) return showMsg('bad', 'Nama lengkap wajib diisi.');
+      if (wa.replace(/\D+/g, '').length < 10) return showMsg('bad', 'Nomor WhatsApp belum valid.');
+      if (metode === 'ekspedisi' && !alamat) return showMsg('bad', 'Alamat lengkap wajib diisi untuk pengiriman.');
+
+      $('btnSubmit').disabled = true;
+      $('btnSubmit').textContent = 'Mengirim pesanan...';
+
+      try {
+        const ongkirLabel = selectedRate
+          ? `${selectedRate.code} ${selectedRate.service}${selectedRate.etd ? ' (' + selectedRate.etd + ')' : ''}`
+          : 'Konfirmasi admin';
+
+        const res = await fetch('/api/order_send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            nama,
+            wa,
+            qty,
+            metode_kirim: metode,
+            lokasi_label: selectedLocation ? selectedLocation.label : '',
+            alamat_lengkap: metode === 'ambil_sendiri' ? 'Ambil sendiri di pondok' : alamat,
+            catatan,
+            berat_gram: getTotalWeightGrams(),
+            harga_satuan: CONFIG.unitPrice,
+            ongkir_cost: (metode === 'ekspedisi' && selectedRate) ? selectedRate.cost : 0,
+            ongkir_label: metode === 'ekspedisi' ? ongkirLabel : 'Ambil Sendiri'
+          })
+        });
+
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          showMsg('bad', data.error || 'Pesanan gagal dikirim. Silakan coba lagi.');
+          return;
+        }
+
+        const rows = [
+          `<div class="summary-row"><span>Order ID</span><span><strong>${data.order_id}</strong></span></div>`,
+          `<div class="summary-row"><span>Nama</span><span>${nama}</span></div>`,
+          `<div class="summary-row"><span>Jumlah</span><span>${qty} pcs</span></div>`,
+          `<div class="summary-row"><span>Metode</span><span>${metode === 'ambil_sendiri' ? 'Ambil Sendiri' : 'Kirim Ekspedisi'}</span></div>`
+        ];
+        if (metode === 'ekspedisi') {
+          rows.push(`<div class="summary-row"><span>Estimasi Ongkir</span><span>${selectedRate ? fmtRp(selectedRate.cost) + ' (' + ongkirLabel + ')' : 'Konfirmasi admin'}</span></div>`);
+        }
+        if (CONFIG.unitPrice > 0) {
+          rows.push(`<div class="summary-row"><span>Total Estimasi</span><span>${fmtRp(data.total_estimasi)}</span></div>`);
+        }
+        $('doneSummary').innerHTML = rows.join('');
+
+        if (CONFIG.adminWa) {
+          const waText = [
+            `Assalamualaikum, saya konfirmasi pesanan Kalender 2027:`,
+            `Order ID: ${data.order_id}`,
+            `Nama: ${nama}`,
+            `Jumlah: ${qty} pcs`,
+            metode === 'ambil_sendiri' ? 'Metode: Ambil sendiri' : `Alamat: ${alamat}`,
+            selectedRate ? `Est. Ongkir: ${fmtRp(selectedRate.cost)} (${ongkirLabel})` : ''
+          ].filter(Boolean).join('\n');
+          $('btnWaFallback').href = `https://wa.me/${CONFIG.adminWa}?text=${encodeURIComponent(waText)}`;
+          $('btnWaFallback').classList.remove('hidden');
+        }
+
+        $('formCard').classList.add('hidden');
+        $('doneCard').classList.remove('hidden');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } catch {
+        showMsg('bad', 'Koneksi bermasalah. Silakan coba kirim ulang.');
+      } finally {
+        $('btnSubmit').disabled = false;
+        $('btnSubmit').textContent = 'Kirim Pesanan';
+      }
+    });
+
+    $('btnNewOrder').addEventListener('click', () => {
+      $('nama').value = '';
+      $('wa').value = '';
+      $('qty').value = '1';
+      $('cariLokasi').value = '';
+      $('alamat').value = '';
+      $('catatan').value = '';
+      selectedLocation = null;
+      selectedRate = null;
+      $('lokasiTerpilih').textContent = '';
+      $('rateList').innerHTML = '';
+      $('rateStatus').textContent = '';
+      $('btnCekOngkir').style.display = 'none';
+      $('formMsg').innerHTML = '';
+      $('doneCard').classList.add('hidden');
+      $('formCard').classList.remove('hidden');
+      updateSummary();
+    });
+
+    updateSummary();
+  </script>
 </body>
 </html>
