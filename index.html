@@ -4,6 +4,13 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Pemesanan Kalender 2027 — Pon.Pes Darussalam Purwokerto</title>
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Pemesanan Kalender 2027 — Pon.Pes Darussalam Purwokerto" />
+  <meta property="og:description" content="Pesan Kalender 2027 Rp35.000/pcs. Cek ongkir J&amp;T &amp; Pos otomatis dan bayar praktis lewat QRIS." />
+  <meta property="og:url" content="https://GANTI_NAMA_PROJECT.pages.dev/" />
+  <meta property="og:image" content="https://GANTI_NAMA_PROJECT.pages.dev/preview.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
   <style>
     :root {
       --bg: #f4f7f5;
@@ -133,6 +140,34 @@
       font-size: 12px;
       color: var(--muted);
       margin-top: 5px;
+    }
+
+    .search-row {
+      display: flex;
+      gap: 8px;
+      align-items: stretch;
+    }
+
+    .search-row input {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .btn-inline {
+      border: 1px solid #b9dfd1;
+      background: var(--accent-soft);
+      color: var(--accent-dark);
+      font-size: 14px;
+      font-weight: 700;
+      border-radius: 10px;
+      padding: 0 16px;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .btn-inline:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
     }
 
     .qty-row {
@@ -502,7 +537,10 @@
         <div id="shippingSection">
           <div class="field">
             <label for="destSearch">Cari Kecamatan / Kelurahan / Kota Tujuan</label>
-            <input type="text" id="destSearch" maxlength="80" placeholder="Ketik minimal 3 huruf..." autocomplete="off" />
+            <div class="search-row">
+              <input type="text" id="destSearch" maxlength="80" placeholder="Ketik minimal 3 huruf, lalu klik Cari" autocomplete="off" />
+              <button type="button" class="btn-inline" id="searchDestBtn">Cari</button>
+            </div>
             <div class="helper">Contoh: Kembaran, Banyumas atau Tebet, Jakarta Selatan</div>
             <div id="suggestList" class="suggest-list hidden"></div>
             <div id="selectedDestBox" class="selected-dest hidden">
@@ -619,7 +657,8 @@
       adminWaDisplay: '085729974691',
       qrisImage: 'qris.jpg',
       qrisMerchant: 'Pon.Pes Darussalam Purwokerto',
-      cachePrefix: 'kal27_dest_v1_',
+      destCachePrefix: 'kal27_dest_v1_',
+      rateCachePrefix: 'kal27_rate_v1_',
     };
 
     const state = {
@@ -627,7 +666,6 @@
       dest: null,
       rates: [],
       selectedRate: null,
-      searchTimer: null,
     };
 
     const $ = (id) => document.getElementById(id);
@@ -729,10 +767,16 @@
       updateSummary();
     }
 
-    async function searchDestination(q) {
+    async function searchDestination() {
+      const q = $('destSearch').value.toLowerCase().replace(/\s+/g, ' ').trim();
       const listEl = $('suggestList');
-      const cacheKey = CONFIG.cachePrefix + q.toLowerCase();
+      if (q.length < 3) {
+        listEl.classList.remove('hidden');
+        listEl.innerHTML = '<div class="suggest-item">Masukkan minimal 3 huruf nama kecamatan/kota.</div>';
+        return;
+      }
 
+      const cacheKey = CONFIG.destCachePrefix + q;
       try {
         const cached = sessionStorage.getItem(cacheKey);
         if (cached) {
@@ -741,6 +785,9 @@
         }
       } catch {}
 
+      const btn = $('searchDestBtn');
+      btn.disabled = true;
+      btn.textContent = '...';
       listEl.classList.remove('hidden');
       listEl.innerHTML = '<div class="suggest-item">Mencari lokasi...</div>';
 
@@ -752,12 +799,17 @@
           return;
         }
         const rows = Array.isArray(res.data) ? res.data : [];
-        try {
-          sessionStorage.setItem(cacheKey, JSON.stringify(rows));
-        } catch {}
+        if (rows.length > 0) {
+          try {
+            sessionStorage.setItem(cacheKey, JSON.stringify(rows));
+          } catch {}
+        }
         renderSuggestions(rows);
       } catch {
         listEl.innerHTML = '<div class="suggest-item">Koneksi bermasalah saat mencari lokasi.</div>';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Cari';
       }
     }
 
@@ -791,15 +843,34 @@
     async function checkRates() {
       showError('');
       if (!state.dest || !state.dest.id) {
-        $('rateStatus').textContent = 'Pilih kecamatan/kota tujuan dari daftar pencarian terlebih dahulu.';
+        $('rateStatus').textContent = 'Cari dan pilih kecamatan/kota tujuan terlebih dahulu.';
         return;
       }
 
-      const checked = [...document.querySelectorAll('input[name="courier"]:checked')].map((el) => el.value);
+      const checked = [...document.querySelectorAll('input[name="courier"]:checked')]
+        .map((el) => el.value)
+        .sort();
       if (!checked.length) {
         $('rateStatus').textContent = 'Centang minimal satu ekspedisi (J&T atau Pos).';
         return;
       }
+
+      const qty = getQty();
+      const courier = checked.join(':');
+      const rateCacheKey = `${CONFIG.rateCachePrefix}${state.dest.id}_${qty}_${courier}`;
+
+      try {
+        const cachedRaw = sessionStorage.getItem(rateCacheKey);
+        if (cachedRaw) {
+          const cachedRes = JSON.parse(cachedRaw);
+          if (Array.isArray(cachedRes.data) && cachedRes.data.length > 0) {
+            state.rates = cachedRes.data;
+            $('rateStatus').textContent = `Ditemukan ${cachedRes.data.length} layanan untuk berat ${fmtWeight(cachedRes.weight_gram)}.`;
+            renderRates(cachedRes.data);
+            return;
+          }
+        }
+      } catch {}
 
       const btn = $('checkRateBtn');
       btn.disabled = true;
@@ -815,8 +886,8 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             destination_id: state.dest.id,
-            qty: getQty(),
-            courier: checked.join(':'),
+            qty,
+            courier,
           }),
         });
         const res = await resp.json();
@@ -831,6 +902,10 @@
           $('rateStatus').textContent = 'Layanan J&T / Pos tidak tersedia untuk tujuan ini.';
           return;
         }
+
+        try {
+          sessionStorage.setItem(rateCacheKey, JSON.stringify({ data: rates, weight_gram: res.weight_gram }));
+        } catch {}
 
         $('rateStatus').textContent = `Ditemukan ${rates.length} layanan untuk berat ${fmtWeight(res.weight_gram)}.`;
         renderRates(rates);
@@ -1014,14 +1089,12 @@
     $('methodKirim').addEventListener('click', () => setMethod('kirim'));
     $('methodAmbil').addEventListener('click', () => setMethod('ambil'));
 
-    $('destSearch').addEventListener('input', (e) => {
-      clearTimeout(state.searchTimer);
-      const q = e.target.value.trim();
-      if (q.length < 3) {
-        $('suggestList').classList.add('hidden');
-        return;
+    $('searchDestBtn').addEventListener('click', searchDestination);
+    $('destSearch').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        searchDestination();
       }
-      state.searchTimer = setTimeout(() => searchDestination(q), 350);
     });
 
     $('clearDestBtn').addEventListener('click', () => {
