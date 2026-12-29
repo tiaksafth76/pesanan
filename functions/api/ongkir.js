@@ -3,12 +3,16 @@ const WEIGHT_GRAMS_PER_PCS = 334;
 const MAX_QTY = 100;
 const ALLOWED_COURIERS = new Set(['jnt', 'pos']);
 
-function jsonRes(data, status = 200) {
+const SEARCH_CACHE_TTL = 60 * 60 * 24 * 30; // 30 hari
+const COST_CACHE_TTL = 60 * 60 * 24; // 24 jam
+
+function jsonRes(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
+      ...extraHeaders,
     },
   });
 }
@@ -34,17 +38,57 @@ function isSameOrigin(request) {
   return false;
 }
 
+function normalizeQuery(raw) {
+  return String(raw || '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80);
+}
+
 function sanitizeCouriers(raw) {
   const parts = String(raw || 'jnt:pos')
     .toLowerCase()
     .split(':')
     .map((c) => c.trim())
     .filter((c) => ALLOWED_COURIERS.has(c));
-  const unique = [...new Set(parts)];
+  const unique = [...new Set(parts)].sort();
   return unique.length > 0 ? unique.join(':') : 'jnt:pos';
 }
 
-export async function onRequestGet({ request, env }) {
+async function readEdgeCache(cacheKeyUrl) {
+  try {
+    const cache = caches.default;
+    const hit = await cache.match(new Request(cacheKeyUrl, { method: 'GET' }));
+    if (!hit) return null;
+    return await hit.json();
+  } catch {
+    return null;
+  }
+}
+
+function writeEdgeCache(context, cacheKeyUrl, data, ttlSeconds) {
+  try {
+    const cache = caches.default;
+    const req = new Request(cacheKeyUrl, { method: 'GET' });
+    const res = new Response(JSON.stringify(data), {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': `public, max-age=${ttlSeconds}`,
+      },
+    });
+    const task = cache.put(req, res).catch(() => {});
+    if (typeof context.waitUntil === 'function') {
+      context.waitUntil(task);
+    }
+  } catch {
+    // Abaikan jika edge cache tidak tersedia di lingkungan lokal
+  }
+}
+
+export async function onRequestGet(context) {
+  const { request, env } = context;
   if (!isSameOrigin(request)) {
     return jsonRes({ ok: false, error: 'Akses ditolak.' }, 403);
   }
@@ -55,9 +99,15 @@ export async function onRequestGet({ request, env }) {
   }
 
   const url = new URL(request.url);
-  const q = String(url.searchParams.get('q') || '').trim().slice(0, 80);
+  const q = normalizeQuery(url.searchParams.get('q'));
   if (q.length < 3) {
     return jsonRes({ ok: false, error: 'Masukkan minimal 3 huruf nama kecamatan/kota.' }, 400);
+  }
+
+  const cacheKeyUrl = `${url.origin}/__cache/ro-search-v1?q=${encodeURIComponent(q)}`;
+  const cached = await readEdgeCache(cacheKeyUrl);
+  if (cached && cached.ok) {
+    return jsonRes({ ...cached, cached: true }, 200, { 'X-Cache': 'HIT' });
   }
 
   try {
@@ -83,13 +133,18 @@ export async function onRequestGet({ request, env }) {
       zip_code: String(item.zip_code || ''),
     }));
 
-    return jsonRes({ ok: true, configured: true, data });
+    const result = { ok: true, configured: true, data };
+    if (data.length > 0) {
+      writeEdgeCache(context, cacheKeyUrl, result, SEARCH_CACHE_TTL);
+    }
+    return jsonRes({ ...result, cached: false }, 200, { 'X-Cache': 'MISS' });
   } catch {
     return jsonRes({ ok: false, error: 'Koneksi ke layanan ongkir sedang bermasalah.' }, 502);
   }
 }
 
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost(context) {
+  const { request, env } = context;
   if (!isSameOrigin(request)) {
     return jsonRes({ ok: false, error: 'Akses ditolak.' }, 403);
   }
@@ -119,6 +174,13 @@ export async function onRequestPost({ request, env }) {
 
   const courier = sanitizeCouriers(body?.courier);
   const weight = qty * WEIGHT_GRAMS_PER_PCS;
+
+  const url = new URL(request.url);
+  const cacheKeyUrl = `${url.origin}/__cache/ro-cost-v1?o=${encodeURIComponent(originId)}&d=${encodeURIComponent(destinationId)}&w=${weight}&c=${encodeURIComponent(courier)}`;
+  const cached = await readEdgeCache(cacheKeyUrl);
+  if (cached && cached.ok) {
+    return jsonRes({ ...cached, cached: true }, 200, { 'X-Cache': 'HIT' });
+  }
 
   try {
     const form = new URLSearchParams();
@@ -156,14 +218,19 @@ export async function onRequestPost({ request, env }) {
       }))
       .sort((a, b) => a.cost - b.cost);
 
-    return jsonRes({
+    const result = {
       ok: true,
       origin_id: originId,
       destination_id: destinationId,
       weight_gram: weight,
       courier,
       data: filtered,
-    });
+    };
+
+    if (filtered.length > 0) {
+      writeEdgeCache(context, cacheKeyUrl, result, COST_CACHE_TTL);
+    }
+    return jsonRes({ ...result, cached: false }, 200, { 'X-Cache': 'MISS' });
   } catch {
     return jsonRes({ ok: false, error: 'Gagal terhubung ke layanan hitung ongkir.' }, 502);
   }
