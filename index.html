@@ -57,6 +57,24 @@
     textarea { min-height: 76px; resize: vertical; }
     .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     @media (max-width: 480px) { .grid2 { grid-template-columns: 1fr; } }
+    .qty-row {
+      display: grid;
+      grid-template-columns: 44px 1fr 44px;
+      gap: 6px;
+      align-items: center;
+    }
+    .qty-btn {
+      height: 44px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fff;
+      color: var(--ink);
+      font-size: 20px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .qty-btn:active { background: #f3f4f6; }
+    .qty-input { text-align: center; font-weight: 700; }
     .btn {
       width: 100%;
       padding: 12px 14px;
@@ -76,6 +94,13 @@
       color: var(--ink);
       border: 1px solid var(--line);
       margin-top: 8px;
+      display: block;
+      text-align: center;
+      text-decoration: none;
+      padding: 11px 14px;
+      border-radius: 11px;
+      font-size: 14px;
+      font-weight: 700;
     }
     .btn-ghost:hover { background: #f9fafb; }
     .btn-wa {
@@ -117,7 +142,7 @@
     .note {
       font-size: 12px;
       color: var(--muted);
-      margin-top: 6px;
+      margin-top: 5px;
     }
     .alert {
       padding: 10px 12px;
@@ -151,6 +176,30 @@
     .rate-item.active { border-color: var(--brand); background: #f0fdfa; }
     .rate-left { font-size: 13px; }
     .rate-right { font-weight: 800; font-size: 13.5px; white-space: nowrap; }
+    .qris-box {
+      margin-top: 12px;
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: #f9fafb;
+      text-align: center;
+    }
+    .qris-img {
+      max-width: 260px;
+      width: 100%;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: #fff;
+      display: block;
+      margin: 8px auto;
+    }
+    .hp-field {
+      position: absolute;
+      left: -9999px;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+    }
     .hidden { display: none !important; }
   </style>
 </head>
@@ -163,17 +212,27 @@
 
     <div id="formCard" class="card">
       <h2>Data Pemesan</h2>
+      <div class="hp-field" aria-hidden="true">
+        <label for="website">Website</label>
+        <input id="website" name="website" type="text" tabindex="-1" autocomplete="off" />
+      </div>
+
       <label for="nama">Nama Lengkap *</label>
-      <input id="nama" type="text" placeholder="Contoh: Ahmad Fauzi" autocomplete="name" />
+      <input id="nama" type="text" placeholder="Contoh: Ahmad Fauzi" maxlength="100" autocomplete="name" />
 
       <div class="grid2">
         <div>
           <label for="wa">Nomor WhatsApp *</label>
-          <input id="wa" type="tel" placeholder="Contoh: 081234567890" autocomplete="tel" />
+          <input id="wa" type="tel" placeholder="Contoh: 081234567890" maxlength="25" autocomplete="tel" />
         </div>
         <div>
           <label for="qty">Jumlah Kalender (pcs) *</label>
-          <input id="qty" type="number" min="1" max="500" value="1" />
+          <div class="qty-row">
+            <button id="btnQtyMinus" type="button" class="qty-btn" aria-label="Kurangi jumlah">−</button>
+            <input id="qty" class="qty-input" type="number" min="1" max="100" value="1" />
+            <button id="btnQtyPlus" type="button" class="qty-btn" aria-label="Tambah jumlah">+</button>
+          </div>
+          <div class="note">±3 pcs ≈ 1 kg (334 gr/pcs)</div>
         </div>
       </div>
 
@@ -183,9 +242,12 @@
         <option value="ambil_sendiri">Ambil Sendiri di Pondok</option>
       </select>
 
+      <div id="pickupNoteBox" class="alert alert-ok hidden" style="font-size:12.5px;"></div>
+
       <div id="shippingBlock">
         <label for="cariLokasi">Cari Kecamatan / Kelurahan / Kota Tujuan</label>
-        <input id="cariLokasi" type="text" placeholder="Ketik minimal 3 huruf, mis. Purwokerto" autocomplete="off" />
+        <input id="cariLokasi" type="text" placeholder="Ketik nama kecamatan, desa, atau kota" maxlength="60" autocomplete="off" />
+        <div class="note">Contoh: Purwokerto Timur, Sokaraja, atau Kembaran (minimal 3 huruf).</div>
         <div id="suggestBox" class="suggest-box"></div>
         <div id="lokasiTerpilih" class="note"></div>
 
@@ -197,14 +259,15 @@
         <div id="rateList"></div>
 
         <label for="alamat">Alamat Lengkap Penerima *</label>
-        <textarea id="alamat" placeholder="Jalan, RT/RW, nomor rumah, patokan"></textarea>
+        <textarea id="alamat" placeholder="Tulis alamat lengkap pengiriman" maxlength="300"></textarea>
+        <div class="note">Contoh: Jl. Jenderal Soedirman No. 12, RT 02/RW 04, Desa Dukuhwaluh (patokan depan masjid / warna pagar).</div>
       </div>
 
       <label for="catatan">Catatan Tambahan (Opsional)</label>
-      <input id="catatan" type="text" placeholder="Misal: titip di pos / nama penerima lain" />
+      <input id="catatan" type="text" placeholder="Misal: titip di pos / nama penerima lain" maxlength="250" />
 
       <div id="ringkasan" class="card" style="margin: 14px 0 0; background: #f9fafb;">
-        <div class="summary-row"><span>Jumlah</span><span id="sumQty">1 pcs (~300 gr)</span></div>
+        <div class="summary-row"><span>Jumlah</span><span id="sumQty">1 pcs (~334 gr)</span></div>
         <div id="rowSubtotal" class="summary-row hidden"><span>Subtotal Kalender</span><span id="sumSubtotal">Rp0</span></div>
         <div id="rowOngkir" class="summary-row"><span>Estimasi Ongkir</span><span id="sumOngkir">Konfirmasi admin</span></div>
         <div id="rowTotal" class="summary-row hidden"><span>Total Estimasi</span><span id="sumTotal">Rp0</span></div>
@@ -222,34 +285,78 @@
       <span class="pill">Pesanan Terkirim</span>
       <h2 style="margin-top:8px;">Terima kasih, pesanan Anda sudah dicatat</h2>
       <div id="doneSummary" style="margin-top:10px;"></div>
-      <div id="syncDebugBox"></div>
-      <a id="btnWaFallback" class="btn-wa hidden" target="_blank" rel="noopener">Konfirmasi via WhatsApp Admin</a>
+      <div id="payGuardMsg"></div>
+
+      <div id="qrisBox" class="qris-box hidden">
+        <div style="font-size:13px;font-weight:700;">Pembayaran via QRIS</div>
+        <div id="qrisMerchantLabel" class="note"></div>
+        <img id="qrisImg" class="qris-img" alt="QRIS Pembayaran Kalender 2027" />
+        <div id="qrisNominal" style="font-size:14px;font-weight:800;margin:6px 0;"></div>
+        <a id="btnSaveQris" class="btn-ghost" download="QRIS-Kalender-2027.png">Simpan Gambar QRIS</a>
+        <div class="note">Harap konfirmasi pembayaran maksimal 1×24 jam setelah memesan.</div>
+      </div>
+
+      <a id="btnWaFallback" class="btn-wa" target="_blank" rel="noopener">Konfirmasi &amp; Kirim Bukti via WhatsApp</a>
       <button id="btnNewOrder" type="button" class="btn btn-ghost">Buat Pesanan Baru</button>
     </div>
   </div>
 
   <script>
-    // Sesuaikan nilai di bawah ini sebelum dipakai publik
+    // Sesuaikan nilai di bawah ini bila diperlukan
     const CONFIG = {
-      unitPrice: 0,           // Isi harga per kalender (Rp), mis. 35000. Biarkan 0 jika belum ditampilkan
-      weightGramsPerPcs: 300, // Estimasi berat 1 kalender dalam gram
-      adminWa: ''             // Isi WA admin format 628..., mis. '6281234567890'
+      unitPrice: 0,           // Opsional: isi harga per kalender (Rp) untuk tampil di layar; pastikan sama dengan env UNIT_PRICE di server
+      weightGramsPerPcs: 334, // 1 kg per 3 pcs
+      maxQty: 100,
+      adminWa: '6285729974691',
+      qrisImage: 'qris.png',  // Upload file qris.png ke root repo pesanan (otomatis tersembunyi jika file belum ada)
+      qrisMerchant: 'Pon.Pes Darussalam Purwokerto',
+      pickupNote: 'Pengambilan mandiri di Loket Pon.Pes Darussalam Purwokerto (tanpa ongkir). Jadwal ambil akan dikonfirmasi admin.'
     };
 
     const $ = (id) => document.getElementById(id);
     const fmtRp = (n) => 'Rp' + Number(n || 0).toLocaleString('id-ID');
+    const esc = (s) => String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
 
     let selectedLocation = null; // { id, label }
     let selectedRate = null;     // { code, service, cost, etd, name }
     let searchTimer = null;
 
+    function getCache(key) {
+      try {
+        const raw = sessionStorage.getItem(key);
+        return raw ? JSON.parse(raw) : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function setCache(key, val) {
+      try {
+        sessionStorage.setItem(key, JSON.stringify(val));
+      } catch {}
+    }
+
     function getQty() {
       const v = Math.floor(Number($('qty').value || 1));
-      return Math.max(1, Math.min(500, v));
+      return Math.max(1, Math.min(CONFIG.maxQty, v));
     }
 
     function getTotalWeightGrams() {
       return getQty() * CONFIG.weightGramsPerPcs;
+    }
+
+    function resetRates(message) {
+      selectedRate = null;
+      $('rateList').innerHTML = '';
+      if (selectedLocation) {
+        $('rateStatus').textContent = message || 'Klik tombol di atas untuk melihat estimasi tarif.';
+        $('btnCekOngkir').style.display = 'block';
+      }
     }
 
     function updateSummary() {
@@ -273,21 +380,31 @@
 
       if (metode === 'ambil_sendiri') {
         $('rowOngkir').classList.add('hidden');
+        $('pickupNoteBox').textContent = CONFIG.pickupNote;
+        $('pickupNoteBox').classList.remove('hidden');
       } else {
         $('rowOngkir').classList.remove('hidden');
+        $('pickupNoteBox').classList.add('hidden');
         $('sumOngkir').textContent = selectedRate
           ? `${fmtRp(selectedRate.cost)} (${selectedRate.code} ${selectedRate.service})`
           : 'Konfirmasi admin';
       }
     }
 
+    $('btnQtyMinus').addEventListener('click', () => {
+      $('qty').value = String(Math.max(1, getQty() - 1));
+      resetRates('Jumlah berubah — klik "Cek Estimasi Ongkir" untuk menghitung ulang.');
+      updateSummary();
+    });
+
+    $('btnQtyPlus').addEventListener('click', () => {
+      $('qty').value = String(Math.min(CONFIG.maxQty, getQty() + 1));
+      resetRates('Jumlah berubah — klik "Cek Estimasi Ongkir" untuk menghitung ulang.');
+      updateSummary();
+    });
+
     $('qty').addEventListener('input', () => {
-      selectedRate = null;
-      $('rateList').innerHTML = '';
-      if (selectedLocation) {
-        $('rateStatus').textContent = 'Jumlah berubah — klik "Cek Estimasi Ongkir" untuk menghitung ulang.';
-        $('btnCekOngkir').style.display = 'block';
-      }
+      resetRates('Jumlah berubah — klik "Cek Estimasi Ongkir" untuk menghitung ulang.');
       updateSummary();
     });
 
@@ -296,6 +413,32 @@
       $('shippingBlock').classList.toggle('hidden', isPickup);
       updateSummary();
     });
+
+    function renderSuggestions(items) {
+      if (!items.length) {
+        $('suggestBox').style.display = 'block';
+        $('suggestBox').innerHTML = '<div class="suggest-item" style="color:#6b7280;cursor:default;">Lokasi tidak ditemukan. Coba ketik nama kecamatan/kota lain.</div>';
+        return;
+      }
+
+      $('suggestBox').innerHTML = items.map((item, idx) =>
+        `<div class="suggest-item" data-idx="${idx}">${esc(item.label)}</div>`
+      ).join('');
+      $('suggestBox').style.display = 'block';
+
+      $('suggestBox').querySelectorAll('.suggest-item').forEach((el) => {
+        el.addEventListener('click', () => {
+          const chosen = items[Number(el.dataset.idx)];
+          if (!chosen) return;
+          selectedLocation = chosen;
+          $('cariLokasi').value = chosen.label;
+          $('lokasiTerpilih').textContent = `Area terpilih: ${chosen.label}`;
+          $('suggestBox').style.display = 'none';
+          $('btnCekOngkir').style.display = 'block';
+          $('rateStatus').textContent = 'Klik tombol di atas untuk melihat estimasi tarif.';
+        });
+      });
+    }
 
     $('cariLokasi').addEventListener('input', () => {
       const q = $('cariLokasi').value.trim();
@@ -314,44 +457,28 @@
         return;
       }
 
+      const cacheKey = 'ro_loc_' + q.toLowerCase();
+      const cached = getCache(cacheKey);
+      if (Array.isArray(cached)) {
+        renderSuggestions(cached);
+        return;
+      }
+
       searchTimer = setTimeout(async () => {
         try {
           const res = await fetch(`/api/ongkir?search=${encodeURIComponent(q)}`);
           const data = await res.json();
           if (!data.ok) {
             $('suggestBox').style.display = 'none';
-            if (data.configured === false) {
-              $('rateStatus').textContent = 'Cek ongkir otomatis belum diaktifkan; ongkir akan dikonfirmasi admin.';
-            } else {
-              $('rateStatus').textContent = data.error || 'Gagal mencari lokasi.';
-            }
+            $('rateStatus').textContent = data.configured === false
+              ? 'Cek ongkir otomatis belum diaktifkan; ongkir akan dikonfirmasi admin.'
+              : (data.error || 'Gagal mencari lokasi.');
             return;
           }
 
           const items = Array.isArray(data.data) ? data.data : [];
-          if (!items.length) {
-            $('suggestBox').style.display = 'block';
-            $('suggestBox').innerHTML = '<div class="suggest-item" style="color:#6b7280;cursor:default;">Lokasi tidak ditemukan. Coba ketik nama kecamatan/kota lain.</div>';
-            return;
-          }
-
-          $('suggestBox').innerHTML = items.map((item, idx) =>
-            `<div class="suggest-item" data-idx="${idx}">${item.label}</div>`
-          ).join('');
-          $('suggestBox').style.display = 'block';
-
-          $('suggestBox').querySelectorAll('.suggest-item').forEach((el) => {
-            el.addEventListener('click', () => {
-              const chosen = items[Number(el.dataset.idx)];
-              if (!chosen) return;
-              selectedLocation = chosen;
-              $('cariLokasi').value = chosen.label;
-              $('lokasiTerpilih').textContent = `Area terpilih: ${chosen.label}`;
-              $('suggestBox').style.display = 'none';
-              $('btnCekOngkir').style.display = 'block';
-              $('rateStatus').textContent = 'Klik tombol di atas untuk melihat estimasi tarif.';
-            });
-          });
+          setCache(cacheKey, items);
+          renderSuggestions(items);
         } catch {
           $('rateStatus').textContent = 'Gagal memuat daftar lokasi. Ongkir akan dikonfirmasi admin.';
         }
@@ -373,7 +500,7 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             destination_id: selectedLocation.id,
-            weight: getTotalWeightGrams()
+            qty: getQty()
           })
         });
         const data = await res.json();
@@ -386,8 +513,8 @@
         $('rateList').innerHTML = topRates.map((r, i) => `
           <div class="rate-item" data-idx="${i}">
             <div class="rate-left">
-              <strong>${r.code} ${r.service}</strong>
-              <div style="font-size:11.5px;color:#6b7280;">${r.description || r.name}${r.etd ? ' • Est. ' + r.etd : ''}</div>
+              <strong>${esc(r.code)} ${esc(r.service)}</strong>
+              <div style="font-size:11.5px;color:#6b7280;">${esc(r.description || r.name)}${r.etd ? ' • Est. ' + esc(r.etd) : ''}</div>
             </div>
             <div class="rate-right">${fmtRp(r.cost)}</div>
           </div>
@@ -412,7 +539,20 @@
     });
 
     function showMsg(type, text) {
-      $('formMsg').innerHTML = `<div class="alert alert-${type}">${text}</div>`;
+      $('formMsg').innerHTML = `<div class="alert alert-${type}">${esc(text)}</div>`;
+    }
+
+    // Siapkan gambar QRIS (sembunyikan otomatis jika file belum diunggah)
+    if (CONFIG.qrisImage) {
+      $('qrisImg').addEventListener('load', () => {
+        $('qrisBox').classList.remove('hidden');
+      });
+      $('qrisImg').addEventListener('error', () => {
+        $('qrisBox').classList.add('hidden');
+      });
+      $('qrisMerchantLabel').textContent = CONFIG.qrisMerchant ? `Merchant: ${CONFIG.qrisMerchant}` : '';
+      $('btnSaveQris').href = CONFIG.qrisImage;
+      $('qrisImg').src = CONFIG.qrisImage;
     }
 
     $('btnSubmit').addEventListener('click', async () => {
@@ -423,6 +563,7 @@
       const metode = $('metode').value;
       const alamat = $('alamat').value.trim();
       const catatan = $('catatan').value.trim();
+      const website = $('website').value;
 
       if (!nama) return showMsg('bad', 'Nama lengkap wajib diisi.');
       if (wa.replace(/\D+/g, '').length < 10) return showMsg('bad', 'Nomor WhatsApp belum valid.');
@@ -440,6 +581,7 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            website,
             nama,
             wa,
             qty,
@@ -447,8 +589,6 @@
             lokasi_label: selectedLocation ? selectedLocation.label : '',
             alamat_lengkap: metode === 'ambil_sendiri' ? 'Ambil sendiri di pondok' : alamat,
             catatan,
-            berat_gram: getTotalWeightGrams(),
-            harga_satuan: CONFIG.unitPrice,
             ongkir_cost: (metode === 'ekspedisi' && selectedRate) ? selectedRate.cost : 0,
             ongkir_label: metode === 'ekspedisi' ? ongkirLabel : 'Ambil Sendiri'
           })
@@ -460,40 +600,47 @@
           return;
         }
 
+        const displayTotal = Number(data.total_estimasi || 0) > 0
+          ? Number(data.total_estimasi)
+          : (CONFIG.unitPrice > 0 ? qty * CONFIG.unitPrice + (metode === 'ekspedisi' && selectedRate ? selectedRate.cost : 0) : 0);
+
         const rows = [
-          `<div class="summary-row"><span>Order ID</span><span><strong>${data.order_id}</strong></span></div>`,
-          `<div class="summary-row"><span>Nama</span><span>${nama}</span></div>`,
-          `<div class="summary-row"><span>Jumlah</span><span>${qty} pcs</span></div>`,
-          `<div class="summary-row"><span>Metode</span><span>${metode === 'ambil_sendiri' ? 'Ambil Sendiri' : 'Kirim Ekspedisi'}</span></div>`
+          `<div class="summary-row"><span>Order ID</span><span><strong>${esc(data.order_id)}</strong></span></div>`,
+          `<div class="summary-row"><span>Nama</span><span>${esc(nama)}</span></div>`,
+          `<div class="summary-row"><span>Jumlah</span><span>${qty} pcs (~${getTotalWeightGrams().toLocaleString('id-ID')} gr)</span></div>`,
+          `<div class="summary-row"><span>Metode</span><span>${metode === 'ambil_sendiri' ? 'Ambil Sendiri di Pondok' : 'Kirim Ekspedisi'}</span></div>`
         ];
         if (metode === 'ekspedisi') {
-          rows.push(`<div class="summary-row"><span>Estimasi Ongkir</span><span>${selectedRate ? fmtRp(selectedRate.cost) + ' (' + ongkirLabel + ')' : 'Konfirmasi admin'}</span></div>`);
+          rows.push(`<div class="summary-row"><span>Estimasi Ongkir</span><span>${selectedRate ? fmtRp(selectedRate.cost) + ' (' + esc(ongkirLabel) + ')' : 'Konfirmasi admin'}</span></div>`);
         }
-        if (CONFIG.unitPrice > 0) {
-          rows.push(`<div class="summary-row"><span>Total Estimasi</span><span>${fmtRp(data.total_estimasi)}</span></div>`);
+        if (displayTotal > 0) {
+          rows.push(`<div class="summary-row"><span>Total Estimasi</span><span>${fmtRp(displayTotal)}</span></div>`);
         }
         $('doneSummary').innerHTML = rows.join('');
 
-        // Status sinkronisasi ke tab PO (bisa dihapus setelah uji coba selesai)
-        if (data.po_synced) {
-          $('syncDebugBox').innerHTML = `<div class="alert alert-ok"><strong>Sinkron tab PO:</strong> Berhasil masuk ke tab PO.</div>`;
+        // Pengaman pembayaran jika ekspedisi tetapi ongkir belum dipilih
+        if (metode === 'ekspedisi' && !selectedRate) {
+          $('payGuardMsg').innerHTML = `<div class="alert alert-warn">Mohon konfirmasi ongkir ke admin terlebih dahulu sebelum melakukan pembayaran agar nominal transfer sesuai.</div>`;
         } else {
-          const reason = data.po_error || 'PO_SYNC_URL atau PO_SYNC_SECRET belum terbaca di proyek pesanan (atau belum Retry deployment).';
-          $('syncDebugBox').innerHTML = `<div class="alert alert-bad"><strong>Sinkron tab PO:</strong> Gagal — ${reason}</div>`;
+          $('payGuardMsg').innerHTML = '';
         }
 
-        if (CONFIG.adminWa) {
-          const waText = [
-            `Assalamualaikum, saya konfirmasi pesanan Kalender 2027:`,
-            `Order ID: ${data.order_id}`,
-            `Nama: ${nama}`,
-            `Jumlah: ${qty} pcs`,
-            metode === 'ambil_sendiri' ? 'Metode: Ambil sendiri' : `Alamat: ${alamat}`,
-            selectedRate ? `Est. Ongkir: ${fmtRp(selectedRate.cost)} (${ongkirLabel})` : ''
-          ].filter(Boolean).join('\n');
-          $('btnWaFallback').href = `https://wa.me/${CONFIG.adminWa}?text=${encodeURIComponent(waText)}`;
-          $('btnWaFallback').classList.remove('hidden');
-        }
+        $('qrisNominal').textContent = displayTotal > 0
+          ? `Nominal estimasi: ${fmtRp(displayTotal)}`
+          : 'Konfirmasi nominal total ke admin sebelum scan QRIS.';
+
+        const waText = [
+          `Assalamualaikum, saya konfirmasi pesanan Kalender 2027:`,
+          `Order ID: ${data.order_id}`,
+          `Nama: ${nama}`,
+          `Jumlah: ${qty} pcs`,
+          metode === 'ambil_sendiri' ? 'Metode: Ambil sendiri di pondok' : `Alamat: ${alamat}`,
+          metode === 'ekspedisi'
+            ? (selectedRate ? `Est. Ongkir: ${fmtRp(selectedRate.cost)} (${ongkirLabel})` : 'Ongkir: mohon info tarif')
+            : '',
+          displayTotal > 0 ? `Total Estimasi: ${fmtRp(displayTotal)}` : ''
+        ].filter(Boolean).join('\n');
+        $('btnWaFallback').href = `https://wa.me/${CONFIG.adminWa}?text=${encodeURIComponent(waText)}`;
 
         $('formCard').classList.add('hidden');
         $('doneCard').classList.remove('hidden');
@@ -513,6 +660,7 @@
       $('cariLokasi').value = '';
       $('alamat').value = '';
       $('catatan').value = '';
+      $('website').value = '';
       selectedLocation = null;
       selectedRate = null;
       $('lokasiTerpilih').textContent = '';
@@ -520,7 +668,7 @@
       $('rateStatus').textContent = '';
       $('btnCekOngkir').style.display = 'none';
       $('formMsg').innerHTML = '';
-      $('syncDebugBox').innerHTML = '';
+      $('payGuardMsg').innerHTML = '';
       $('doneCard').classList.add('hidden');
       $('formCard').classList.remove('hidden');
       updateSummary();
