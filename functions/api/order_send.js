@@ -47,6 +47,10 @@ function normalizePhone(raw) {
   return digits;
 }
 
+function formatRp(num) {
+  return 'Rp' + (Number(num) || 0).toLocaleString('id-ID');
+}
+
 function getJakartaParts() {
   const now = new Date();
   const fmtDate = new Intl.DateTimeFormat('en-GB', {
@@ -146,9 +150,9 @@ export async function onRequestPost({ request, env }) {
     }
     shippingCost = parsedCost;
   } else {
-    courierName = 'Ambil Sendiri di Pondok';
+    courierName = 'Ambil di Pondok';
     courierService = 'AMBIL';
-    destinationLabel = 'Pondok Pesantren Darussalam Purwokerto';
+    destinationLabel = 'Ambil di Pondok (Pon.Pes Darussalam Purwokerto)';
   }
 
   const envPrice = Number(env.UNIT_PRICE);
@@ -171,14 +175,22 @@ export async function onRequestPost({ request, env }) {
   }
 
   const metodeLabel = method === 'ambil'
-    ? 'Ambil Sendiri di Pondok'
+    ? 'Ambil di Pondok'
     : `${courierName} ${courierService}`.trim();
 
   const fullAddress = method === 'kirim'
     ? `${address} (${destinationLabel})`
-    : destinationLabel;
+    : 'Ambil di Pondok (Pon.Pes Darussalam Purwokerto)';
 
-  // Payload kompatibel dengan /api/pickups/sync-po (kalender-bvh)
+  // Keterangan otomatis lengkap agar langsung terbaca di tab PO
+  const baseKeterangan = method === 'ambil'
+    ? `Web Order • Ambil di Pondok`
+    : `Web Order • Kirim ke ${destinationLabel} (${address}) • ${metodeLabel} (${formatRp(shippingCost)})`;
+
+  const autoNote = notes
+    ? `${baseKeterangan} • Catatan: ${notes}`
+    : baseKeterangan;
+
   const syncPayload = {
     external_ref: orderId,
     nama: name,
@@ -192,9 +204,14 @@ export async function onRequestPost({ request, env }) {
     total_bayar: total,
     metode: metodeLabel,
     kurir: metodeLabel,
+    courier: metodeLabel,
     tujuan: destinationLabel,
     alamat: fullAddress,
-    catatan: notes,
+    keterangan: autoNote,
+    catatan: autoNote,
+    note: autoNote,
+    notes: autoNote,
+    description: autoNote,
     status_bayar: 'belum_lunas',
     order_id: orderId,
     name,
@@ -207,12 +224,11 @@ export async function onRequestPost({ request, env }) {
     method,
     destination_id: destinationId,
     destination_label: destinationLabel,
-    address,
+    address: method === 'kirim' ? address : 'Ambil di Pondok',
     courier_code: courierCode,
     courier_name: courierName,
     courier_service: courierService,
     courier_etd: courierEtd,
-    notes,
     created_at: isoWib,
   };
 
@@ -252,7 +268,9 @@ export async function onRequestPost({ request, env }) {
       `Jumlah: ${qty} pcs (${weightGram} gr)`,
       `Metode: ${metodeLabel}`,
       method === 'kirim' ? `Tujuan: ${destinationLabel}` : '',
-      `Total: Rp${total.toLocaleString('id-ID')}`,
+      method === 'kirim' ? `Alamat: ${address}` : '',
+      `Total: ${formatRp(total)}`,
+      notes ? `Catatan: ${notes}` : '',
       `Waktu: ${isoWib}`,
     ].filter(Boolean).join('\n');
 
@@ -278,7 +296,7 @@ export async function onRequestPost({ request, env }) {
     method,
     destination_id: destinationId,
     destination_label: destinationLabel,
-    address,
+    address: method === 'kirim' ? address : 'Ambil di Pondok',
     courier_code: courierCode,
     courier_name: courierName,
     courier_service: courierService,
