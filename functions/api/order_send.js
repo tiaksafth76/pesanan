@@ -184,8 +184,8 @@ export async function onRequestPost({ request, env }) {
 
   // Keterangan otomatis lengkap agar langsung terbaca di tab PO
   const baseKeterangan = method === 'ambil'
-    ? `• Ambil di Pondok`
-    : `• Kirim ke ${destinationLabel} (${address}) • ${metodeLabel} (${formatRp(shippingCost)})`;
+    ? `Ambil di Pondok`
+    : `Kirim ke ${destinationLabel} (${address}) • ${metodeLabel} (${formatRp(shippingCost)})`;
 
   const autoNote = notes
     ? `${baseKeterangan} • Catatan: ${notes}`
