@@ -170,14 +170,38 @@ export async function onRequestPost({ request, env }) {
     }, 503);
   }
 
-  const orderPayload = {
+  const metodeLabel = method === 'ambil'
+    ? 'Ambil Sendiri di Pondok'
+    : `${courierName} ${courierService}`.trim();
+
+  const fullAddress = method === 'kirim'
+    ? `${address} (${destinationLabel})`
+    : destinationLabel;
+
+  // Payload kompatibel dengan /api/pickups/sync-po (kalender-bvh)
+  const syncPayload = {
+    external_ref: orderId,
+    nama: name,
+    no_wa: phone,
+    whatsapp: phone,
+    jumlah: qty,
+    berat_gram: weightGram,
+    harga_satuan: unitPrice,
+    subtotal,
+    ongkir: shippingCost,
+    total_bayar: total,
+    metode: metodeLabel,
+    kurir: metodeLabel,
+    tujuan: destinationLabel,
+    alamat: fullAddress,
+    catatan: notes,
+    status_bayar: 'belum_lunas',
     order_id: orderId,
     name,
     phone,
     qty,
     weight_gram: weightGram,
     unit_price: unitPrice,
-    subtotal,
     shipping_cost: shippingCost,
     total,
     method,
@@ -199,7 +223,7 @@ export async function onRequestPost({ request, env }) {
         'Content-Type': 'application/json',
         'X-Sync-Secret': syncSecret,
       },
-      body: JSON.stringify(orderPayload),
+      body: JSON.stringify(syncPayload),
     });
 
     const syncData = await syncResp.json().catch(() => ({}));
@@ -226,7 +250,7 @@ export async function onRequestPost({ request, env }) {
       `Nama: ${name}`,
       `WA: ${phone}`,
       `Jumlah: ${qty} pcs (${weightGram} gr)`,
-      `Metode: ${method === 'ambil' ? 'Ambil Sendiri di Pondok' : `${courierName} ${courierService}`}`,
+      `Metode: ${metodeLabel}`,
       method === 'kirim' ? `Tujuan: ${destinationLabel}` : '',
       `Total: Rp${total.toLocaleString('id-ID')}`,
       `Waktu: ${isoWib}`,
@@ -242,6 +266,24 @@ export async function onRequestPost({ request, env }) {
   return jsonRes({
     ok: true,
     synced: true,
-    ...orderPayload,
+    order_id: orderId,
+    name,
+    phone,
+    qty,
+    weight_gram: weightGram,
+    unit_price: unitPrice,
+    subtotal,
+    shipping_cost: shippingCost,
+    total,
+    method,
+    destination_id: destinationId,
+    destination_label: destinationLabel,
+    address,
+    courier_code: courierCode,
+    courier_name: courierName,
+    courier_service: courierService,
+    courier_etd: courierEtd,
+    notes,
+    created_at: isoWib,
   });
 }
