@@ -222,6 +222,7 @@
       <span class="pill">Pesanan Terkirim</span>
       <h2 style="margin-top:8px;">Terima kasih, pesanan Anda sudah dicatat</h2>
       <div id="doneSummary" style="margin-top:10px;"></div>
+      <div id="syncDebugBox"></div>
       <a id="btnWaFallback" class="btn-wa hidden" target="_blank" rel="noopener">Konfirmasi via WhatsApp Admin</a>
       <button id="btnNewOrder" type="button" class="btn btn-ghost">Buat Pesanan Baru</button>
     </div>
@@ -473,6 +474,14 @@
         }
         $('doneSummary').innerHTML = rows.join('');
 
+        // Status sinkronisasi ke tab PO (bisa dihapus setelah uji coba selesai)
+        if (data.po_synced) {
+          $('syncDebugBox').innerHTML = `<div class="alert alert-ok"><strong>Sinkron tab PO:</strong> Berhasil masuk ke tab PO.</div>`;
+        } else {
+          const reason = data.po_error || 'PO_SYNC_URL atau PO_SYNC_SECRET belum terbaca di proyek pesanan (atau belum Retry deployment).';
+          $('syncDebugBox').innerHTML = `<div class="alert alert-bad"><strong>Sinkron tab PO:</strong> Gagal — ${reason}</div>`;
+        }
+
         if (CONFIG.adminWa) {
           const waText = [
             `Assalamualaikum, saya konfirmasi pesanan Kalender 2027:`,
@@ -511,6 +520,7 @@
       $('rateStatus').textContent = '';
       $('btnCekOngkir').style.display = 'none';
       $('formMsg').innerHTML = '';
+      $('syncDebugBox').innerHTML = '';
       $('doneCard').classList.add('hidden');
       $('formCard').classList.remove('hidden');
       updateSummary();
