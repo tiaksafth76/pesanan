@@ -1,4 +1,6 @@
 const RAJAONGKIR_BASE = 'https://rajaongkir.komerce.id/api/v1';
+const WEIGHT_GRAMS_PER_PCS = 334;
+const ALLOWED_COURIERS = 'jne:jnt:sicepat:pos:anteraja';
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -10,15 +12,35 @@ function json(data, status = 200) {
   });
 }
 
+function isSameOrigin(request) {
+  const reqOrigin = request.headers.get('Origin') || '';
+  const referer = request.headers.get('Referer') || '';
+  const urlOrigin = new URL(request.url).origin;
+
+  if (reqOrigin) return reqOrigin === urlOrigin;
+  if (referer) {
+    try {
+      return new URL(referer).origin === urlOrigin;
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
 // GET /api/ongkir?search=purwokerto
 export async function onRequestGet({ request, env }) {
+  if (!isSameOrigin(request)) {
+    return json({ ok: false, error: 'Akses ditolak.' }, 403);
+  }
+
   const apiKey = String(env.RAJAONGKIR_API_KEY || '').trim();
   if (!apiKey) {
     return json({ ok: false, configured: false, error: 'RAJAONGKIR_API_KEY belum dipasang.' }, 200);
   }
 
   const url = new URL(request.url);
-  const search = String(url.searchParams.get('search') || '').trim();
+  const search = String(url.searchParams.get('search') || '').trim().slice(0, 60);
   if (search.length < 3) {
     return json({ ok: true, data: [] }, 200);
   }
@@ -50,8 +72,12 @@ export async function onRequestGet({ request, env }) {
   }
 }
 
-// POST /api/ongkir  { destination_id, weight, courier? }
+// POST /api/ongkir  { destination_id, qty }
 export async function onRequestPost({ request, env }) {
+  if (!isSameOrigin(request)) {
+    return json({ ok: false, error: 'Akses ditolak.' }, 403);
+  }
+
   const apiKey = String(env.RAJAONGKIR_API_KEY || '').trim();
   const originId = String(env.RAJAONGKIR_ORIGIN_ID || '').trim();
 
@@ -70,9 +96,9 @@ export async function onRequestPost({ request, env }) {
     return json({ ok: false, error: 'Format JSON tidak valid.' }, 400);
   }
 
-  const destinationId = String(payload.destination_id || '').trim();
-  const weight = Math.max(100, Math.round(Number(payload.weight || 0)));
-  const courier = String(payload.courier || 'jne:jnt:sicepat:pos:anteraja').trim();
+  const destinationId = String(payload.destination_id || '').trim().replace(/\D+/g, '');
+  const qty = Math.max(1, Math.min(100, Math.floor(Number(payload.qty || 1))));
+  const weight = qty * WEIGHT_GRAMS_PER_PCS;
 
   if (!destinationId) {
     return json({ ok: false, error: 'Tujuan belum dipilih.' }, 400);
@@ -83,7 +109,7 @@ export async function onRequestPost({ request, env }) {
     form.set('origin', originId);
     form.set('destination', destinationId);
     form.set('weight', String(weight));
-    form.set('courier', courier);
+    form.set('courier', ALLOWED_COURIERS);
 
     const res = await fetch(`${RAJAONGKIR_BASE}/calculate/domestic-cost`, {
       method: 'POST',
