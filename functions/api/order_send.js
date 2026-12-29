@@ -1,3 +1,6 @@
+const WEIGHT_GRAMS_PER_PCS = 334;
+const MAX_QTY = 100;
+
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
@@ -6,6 +9,22 @@ function json(data, status = 200) {
       'Cache-Control': 'no-store'
     }
   });
+}
+
+function isSameOrigin(request) {
+  const reqOrigin = request.headers.get('Origin') || '';
+  const referer = request.headers.get('Referer') || '';
+  const urlOrigin = new URL(request.url).origin;
+
+  if (reqOrigin) return reqOrigin === urlOrigin;
+  if (referer) {
+    try {
+      return new URL(referer).origin === urlOrigin;
+    } catch {
+      return false;
+    }
+  }
+  return true;
 }
 
 function nowWIBParts() {
@@ -27,8 +46,8 @@ function nowWIBParts() {
 
 function makeOrderId() {
   const p = nowWIBParts();
-  const rand = Math.floor(100 + Math.random() * 900);
-  return `ORD-${p.year}${p.month}${p.day}-${rand}`;
+  const token = crypto.randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase();
+  return `ORD-${p.year}${p.month}${p.day}-${token}`;
 }
 
 function normalizeWaNumber(raw) {
@@ -49,7 +68,15 @@ function escHtml(s) {
     .replace(/>/g, '&gt;');
 }
 
+function clip(s, max) {
+  return String(s || '').trim().slice(0, max);
+}
+
 export async function onRequestPost({ request, env }) {
+  if (!isSameOrigin(request)) {
+    return json({ ok: false, error: 'Akses ditolak.' }, 403);
+  }
+
   let body = {};
   try {
     body = await request.json();
@@ -57,33 +84,55 @@ export async function onRequestPost({ request, env }) {
     return json({ ok: false, error: 'Data pesanan tidak valid.' }, 400);
   }
 
-  const nama = String(body.nama || '').trim();
-  const waRaw = String(body.wa || '').trim();
+  // Honeypot anti-bot: jika kolom tersembunyi terisi, balas sukses palsu tanpa menyimpan
+  if (clip(body.website, 100) !== '') {
+    return json({
+      ok: true,
+      order_id: makeOrderId(),
+      waktu_wib: '',
+      subtotal: 0,
+      ongkir_cost: 0,
+      total_estimasi: 0,
+      telegram_sent: false,
+      po_synced: true
+    }, 200);
+  }
+
+  const nama = clip(body.nama, 100);
+  const waRaw = clip(body.wa, 25);
   const waNorm = normalizeWaNumber(waRaw);
-  const qty = Math.max(1, Math.floor(Number(body.qty || 0)));
-  const alamatLengkap = String(body.alamat_lengkap || '').trim();
-  const lokasiLabel = String(body.lokasi_label || '').trim();
-  const catatan = String(body.catatan || '').trim();
-  const beratGram = Math.max(0, Math.round(Number(body.berat_gram || 0)));
-  const hargaSatuan = Math.max(0, Math.round(Number(body.harga_satuan || 0)));
-  const ongkirCost = Math.max(0, Math.round(Number(body.ongkir_cost || 0)));
-  const ongkirLabel = String(body.ongkir_label || '').trim() || 'Dikonfirmasi admin';
-  const metodeKirim = String(body.metode_kirim || 'ekspedisi').trim();
+  const qty = Math.floor(Number(body.qty || 0));
+  const alamatLengkap = clip(body.alamat_lengkap, 300);
+  const lokasiLabel = clip(body.lokasi_label, 180);
+  const catatan = clip(body.catatan, 250);
+  const metodeKirim = body.metode_kirim === 'ambil_sendiri' ? 'ambil_sendiri' : 'ekspedisi';
+  const ongkirCost = metodeKirim === 'ambil_sendiri'
+    ? 0
+    : Math.max(0, Math.min(5000000, Math.round(Number(body.ongkir_cost || 0))));
+  const ongkirLabel = metodeKirim === 'ambil_sendiri'
+    ? 'Ambil Sendiri'
+    : (clip(body.ongkir_label, 80) || 'Konfirmasi admin');
 
   if (!nama) return json({ ok: false, error: 'Nama wajib diisi.' }, 400);
-  if (waNorm.length < 10) return json({ ok: false, error: 'Nomor WhatsApp tidak valid.' }, 400);
-  if (qty < 1 || qty > 500) return json({ ok: false, error: 'Jumlah pesanan tidak valid.' }, 400);
+  if (waNorm.length < 10 || waNorm.length > 15) return json({ ok: false, error: 'Nomor WhatsApp tidak valid.' }, 400);
+  if (!Number.isFinite(qty) || qty < 1 || qty > MAX_QTY) {
+    return json({ ok: false, error: `Jumlah pesanan harus antara 1 sampai ${MAX_QTY} pcs.` }, 400);
+  }
   if (metodeKirim !== 'ambil_sendiri' && !alamatLengkap) {
     return json({ ok: false, error: 'Alamat lengkap wajib diisi untuk pengiriman.' }, 400);
   }
 
+  // Hitung berat & harga di server (bukan percaya angka dari browser)
+  const beratGram = qty * WEIGHT_GRAMS_PER_PCS;
+  const serverUnitPrice = Math.max(0, Math.round(Number(env.UNIT_PRICE || 0)));
+  const subtotal = serverUnitPrice > 0 ? qty * serverUnitPrice : 0;
+  const totalEstimasi = subtotal > 0 ? subtotal + ongkirCost : ongkirCost;
+
   const orderId = makeOrderId();
   const p = nowWIBParts();
   const waktuWib = `20${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second} WIB`;
-  const subtotal = hargaSatuan > 0 ? qty * hargaSatuan : 0;
-  const totalEstimasi = subtotal > 0 ? subtotal + ongkirCost : ongkirCost;
 
-  // 1) Kirim notifikasi Telegram (jika secret terpasang)
+  // 1) Kirim notifikasi Telegram (opsional jika secret terpasang)
   let telegramSent = false;
   let telegramError = '';
   const tgToken = String(env.TELEGRAM_BOT_TOKEN || '').trim();
@@ -97,7 +146,7 @@ export async function onRequestPost({ request, env }) {
       ``,
       `Nama: <b>${escHtml(nama)}</b>`,
       `WhatsApp: <a href="https://wa.me/${waNorm}">${escHtml(waRaw)}</a>`,
-      `Jumlah: <b>${qty} pcs</b>` + (beratGram > 0 ? ` (~${beratGram.toLocaleString('id-ID')} gr)` : ''),
+      `Jumlah: <b>${qty} pcs</b> (~${beratGram.toLocaleString('id-ID')} gr)`,
       `Metode: ${metodeKirim === 'ambil_sendiri' ? 'Ambil Sendiri' : 'Kirim Ekspedisi'}`,
     ];
 
@@ -114,13 +163,15 @@ export async function onRequestPost({ request, env }) {
 
     if (catatan) lines.push(`Catatan: ${escHtml(catatan)}`);
 
+    const text = lines.join('\n').slice(0, 3900);
+
     try {
       const tgRes = await fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           chat_id: tgChatId,
-          text: lines.join('\n'),
+          text,
           parse_mode: 'HTML',
           disable_web_page_preview: true
         })
@@ -136,7 +187,7 @@ export async function onRequestPost({ request, env }) {
     }
   }
 
-  // 2) Sinkronisasi ke tab PO kalender-bvh (jika PO_SYNC_URL & PO_SYNC_SECRET terpasang)
+  // 2) Sinkronisasi ke tab PO kalender-bvh
   let poSynced = false;
   let poError = '';
   const poUrl = String(env.PO_SYNC_URL || '').trim();
@@ -166,7 +217,7 @@ export async function onRequestPost({ request, env }) {
           nama,
           qty,
           payment_status: 'belum_lunas',
-          catatan: noteParts.join(' • ')
+          catatan: noteParts.join(' • ').slice(0, 600)
         })
       });
       if (poRes.ok) {
@@ -184,6 +235,8 @@ export async function onRequestPost({ request, env }) {
     ok: true,
     order_id: orderId,
     waktu_wib: waktuWib,
+    berat_gram: beratGram,
+    unit_price: serverUnitPrice,
     subtotal,
     ongkir_cost: ongkirCost,
     total_estimasi: totalEstimasi,
