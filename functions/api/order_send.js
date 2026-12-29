@@ -1,34 +1,55 @@
 const WEIGHT_GRAMS_PER_PCS = 334;
+const DEFAULT_UNIT_PRICE = 35000;
 const MAX_QTY = 100;
+const ALLOWED_COURIERS = new Set(['jnt', 'pos']);
 
-function json(data, status = 200) {
+function jsonRes(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store'
-    }
+      'Cache-Control': 'no-store',
+    },
   });
 }
 
 function isSameOrigin(request) {
-  const reqOrigin = request.headers.get('Origin') || '';
-  const referer = request.headers.get('Referer') || '';
-  const urlOrigin = new URL(request.url).origin;
-
-  if (reqOrigin) return reqOrigin === urlOrigin;
-  if (referer) {
+  const reqOrigin = new URL(request.url).origin;
+  const origin = request.headers.get('Origin');
+  if (origin) {
     try {
-      return new URL(referer).origin === urlOrigin;
+      return new URL(origin).origin === reqOrigin;
     } catch {
       return false;
     }
   }
-  return true;
+  const referer = request.headers.get('Referer');
+  if (referer) {
+    try {
+      return new URL(referer).origin === reqOrigin;
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
-function nowWIBParts() {
-  const parts = new Intl.DateTimeFormat('en-GB', {
+function cleanText(val, maxLen) {
+  return String(val || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
+function normalizePhone(raw) {
+  const digits = String(raw || '').replace(/\D+/g, '');
+  if (digits.startsWith('62')) return '0' + digits.slice(2);
+  return digits;
+}
+
+function getJakartaParts() {
+  const now = new Date();
+  const fmtDate = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Jakarta',
     year: '2-digit',
     month: '2-digit',
@@ -37,212 +58,190 @@ function nowWIBParts() {
     minute: '2-digit',
     second: '2-digit',
     hour12: false,
-    hourCycle: 'h23'
-  }).formatToParts(new Date());
-  const map = {};
-  for (const p of parts) map[p.type] = p.value;
-  return map;
+  });
+  const parts = {};
+  for (const p of fmtDate.formatToParts(now)) {
+    parts[p.type] = p.value;
+  }
+  return {
+    yymmdd: `${parts.year}${parts.month}${parts.day}`,
+    isoWib: `20${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second} WIB`,
+  };
 }
 
-function makeOrderId() {
-  const p = nowWIBParts();
-  const token = crypto.randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase();
-  return `ORD-${p.year}${p.month}${p.day}-${token}`;
-}
-
-function normalizeWaNumber(raw) {
-  let digits = String(raw || '').replace(/\D+/g, '');
-  if (digits.startsWith('0')) digits = '62' + digits.slice(1);
-  if (digits.startsWith('8')) digits = '62' + digits;
-  return digits;
-}
-
-function formatRupiah(num) {
-  return 'Rp' + Number(num || 0).toLocaleString('id-ID');
-}
-
-function escHtml(s) {
-  return String(s || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-}
-
-function clip(s, max) {
-  return String(s || '').trim().slice(0, max);
+function generateOrderId(yymmdd) {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = new Uint8Array(6);
+  crypto.getRandomValues(bytes);
+  let suffix = '';
+  for (let i = 0; i < bytes.length; i++) {
+    suffix += alphabet[bytes[i] % alphabet.length];
+  }
+  return `ORD-${yymmdd}-${suffix}`;
 }
 
 export async function onRequestPost({ request, env }) {
   if (!isSameOrigin(request)) {
-    return json({ ok: false, error: 'Akses ditolak.' }, 403);
+    return jsonRes({ ok: false, error: 'Akses ditolak.' }, 403);
   }
 
-  let body = {};
+  let body;
   try {
     body = await request.json();
   } catch {
-    return json({ ok: false, error: 'Data pesanan tidak valid.' }, 400);
+    return jsonRes({ ok: false, error: 'Format data pesanan tidak valid.' }, 400);
   }
 
-  // Honeypot anti-bot: jika kolom tersembunyi terisi, balas sukses palsu tanpa menyimpan
-  if (clip(body.website, 100) !== '') {
-    return json({
-      ok: true,
-      order_id: makeOrderId(),
-      waktu_wib: '',
-      subtotal: 0,
-      ongkir_cost: 0,
-      total_estimasi: 0,
-      telegram_sent: false,
-      po_synced: true
-    }, 200);
+  // Honeypot anti-bot: jika terisi, balas sukses semu tanpa memproses
+  if (String(body?.website || '').trim() !== '') {
+    return jsonRes({ ok: true, ignored: true });
   }
 
-  const nama = clip(body.nama, 100);
-  const waRaw = clip(body.wa, 25);
-  const waNorm = normalizeWaNumber(waRaw);
-  const qty = Math.floor(Number(body.qty || 0));
-  const alamatLengkap = clip(body.alamat_lengkap, 300);
-  const lokasiLabel = clip(body.lokasi_label, 180);
-  const catatan = clip(body.catatan, 250);
-  const metodeKirim = body.metode_kirim === 'ambil_sendiri' ? 'ambil_sendiri' : 'ekspedisi';
-  const ongkirCost = metodeKirim === 'ambil_sendiri'
-    ? 0
-    : Math.max(0, Math.min(5000000, Math.round(Number(body.ongkir_cost || 0))));
-  const ongkirLabel = metodeKirim === 'ambil_sendiri'
-    ? 'Ambil Sendiri'
-    : (clip(body.ongkir_label, 80) || 'Konfirmasi admin');
+  const name = cleanText(body?.name, 100);
+  const phone = normalizePhone(body?.phone);
+  const qty = Math.floor(Number(body?.qty));
+  const method = body?.method === 'ambil' ? 'ambil' : 'kirim';
+  const notes = cleanText(body?.notes, 300);
 
-  if (!nama) return json({ ok: false, error: 'Nama wajib diisi.' }, 400);
-  if (waNorm.length < 10 || waNorm.length > 15) return json({ ok: false, error: 'Nomor WhatsApp tidak valid.' }, 400);
+  if (name.length < 2) {
+    return jsonRes({ ok: false, error: 'Nama penerima wajib diisi.' }, 400);
+  }
+  if (!/^0\d{8,14}$/.test(phone)) {
+    return jsonRes({ ok: false, error: 'Nomor WhatsApp tidak valid.' }, 400);
+  }
   if (!Number.isFinite(qty) || qty < 1 || qty > MAX_QTY) {
-    return json({ ok: false, error: `Jumlah pesanan harus antara 1 sampai ${MAX_QTY} pcs.` }, 400);
-  }
-  if (metodeKirim !== 'ambil_sendiri' && !alamatLengkap) {
-    return json({ ok: false, error: 'Alamat lengkap wajib diisi untuk pengiriman.' }, 400);
+    return jsonRes({ ok: false, error: `Jumlah pesanan harus 1 sampai ${MAX_QTY} pcs.` }, 400);
   }
 
-  // Hitung berat & harga di server (bukan percaya angka dari browser)
-  const beratGram = qty * WEIGHT_GRAMS_PER_PCS;
-  const serverUnitPrice = Math.max(0, Math.round(Number(env.UNIT_PRICE || 0)));
-  const subtotal = serverUnitPrice > 0 ? qty * serverUnitPrice : 0;
-  const totalEstimasi = subtotal > 0 ? subtotal + ongkirCost : ongkirCost;
+  let destinationId = '';
+  let destinationLabel = '';
+  let address = '';
+  let courierCode = '';
+  let courierName = '';
+  let courierService = '';
+  let courierEtd = '';
+  let shippingCost = 0;
 
-  const orderId = makeOrderId();
-  const p = nowWIBParts();
-  const waktuWib = `20${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second} WIB`;
+  if (method === 'kirim') {
+    destinationId = cleanText(body?.destination_id, 20);
+    destinationLabel = cleanText(body?.destination_label, 200);
+    address = cleanText(body?.address, 400);
+    courierCode = cleanText(body?.courier_code, 20).toLowerCase();
+    courierName = cleanText(body?.courier_name, 60);
+    courierService = cleanText(body?.courier_service, 60);
+    courierEtd = cleanText(body?.courier_etd, 40);
+    const parsedCost = Math.floor(Number(body?.shipping_cost));
 
-  // 1) Kirim notifikasi Telegram (opsional jika secret terpasang)
-  let telegramSent = false;
-  let telegramError = '';
+    if (!/^\d+$/.test(destinationId) || !destinationLabel) {
+      return jsonRes({ ok: false, error: 'Pilih kecamatan/kota tujuan terlebih dahulu.' }, 400);
+    }
+    if (address.length < 10) {
+      return jsonRes({ ok: false, error: 'Alamat lengkap penerima wajib diisi jelas.' }, 400);
+    }
+    if (!ALLOWED_COURIERS.has(courierCode)) {
+      return jsonRes({ ok: false, error: 'Ekspedisi yang diizinkan hanya J&T atau Pos Indonesia.' }, 400);
+    }
+    if (!Number.isFinite(parsedCost) || parsedCost < 0 || parsedCost > 10000000) {
+      return jsonRes({ ok: false, error: 'Nominal ongkir tidak valid. Silakan cek ongkir ulang.' }, 400);
+    }
+    shippingCost = parsedCost;
+  } else {
+    courierName = 'Ambil Sendiri di Pondok';
+    courierService = 'AMBIL';
+    destinationLabel = 'Pondok Pesantren Darussalam Purwokerto';
+  }
+
+  const envPrice = Number(env.UNIT_PRICE);
+  const unitPrice = Number.isFinite(envPrice) && envPrice > 0 ? Math.floor(envPrice) : DEFAULT_UNIT_PRICE;
+  const weightGram = qty * WEIGHT_GRAMS_PER_PCS;
+  const subtotal = qty * unitPrice;
+  const total = subtotal + shippingCost;
+
+  const { yymmdd, isoWib } = getJakartaParts();
+  const orderId = generateOrderId(yymmdd);
+
+  const syncUrl = String(env.PO_SYNC_URL || '').trim();
+  const syncSecret = String(env.PO_SYNC_SECRET || '').trim();
+
+  if (!syncUrl || !syncSecret) {
+    return jsonRes({
+      ok: false,
+      error: 'Koneksi sinkronisasi ke tab PO belum dikonfigurasi di server.',
+    }, 503);
+  }
+
+  const orderPayload = {
+    order_id: orderId,
+    name,
+    phone,
+    qty,
+    weight_gram: weightGram,
+    unit_price: unitPrice,
+    subtotal,
+    shipping_cost: shippingCost,
+    total,
+    method,
+    destination_id: destinationId,
+    destination_label: destinationLabel,
+    address,
+    courier_code: courierCode,
+    courier_name: courierName,
+    courier_service: courierService,
+    courier_etd: courierEtd,
+    notes,
+    created_at: isoWib,
+  };
+
+  try {
+    const syncResp = await fetch(syncUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Sync-Secret': syncSecret,
+      },
+      body: JSON.stringify(orderPayload),
+    });
+
+    const syncData = await syncResp.json().catch(() => ({}));
+    if (!syncResp.ok || syncData?.ok === false) {
+      return jsonRes({
+        ok: false,
+        error: syncData?.error || 'Pesanan gagal tersinkron ke sistem admin. Silakan coba lagi atau hubungi WA admin.',
+      }, 502);
+    }
+  } catch {
+    return jsonRes({
+      ok: false,
+      error: 'Gagal terhubung ke server admin untuk menyimpan pesanan. Silakan coba lagi.',
+    }, 502);
+  }
+
+  // Notifikasi Telegram opsional (otomatis aktif jika secret diisi nanti)
   const tgToken = String(env.TELEGRAM_BOT_TOKEN || '').trim();
   const tgChatId = String(env.TELEGRAM_CHAT_ID || '').trim();
-
   if (tgToken && tgChatId) {
-    const lines = [
-      `<b>PESANAN KALENDER BARU</b>`,
-      `Order ID: <code>${escHtml(orderId)}</code>`,
-      `Waktu: ${escHtml(waktuWib)}`,
-      ``,
-      `Nama: <b>${escHtml(nama)}</b>`,
-      `WhatsApp: <a href="https://wa.me/${waNorm}">${escHtml(waRaw)}</a>`,
-      `Jumlah: <b>${qty} pcs</b> (~${beratGram.toLocaleString('id-ID')} gr)`,
-      `Metode: ${metodeKirim === 'ambil_sendiri' ? 'Ambil Sendiri' : 'Kirim Ekspedisi'}`,
-    ];
+    const tgText = [
+      `🧾 Pesanan Kalender 2027 Baru`,
+      `ID: ${orderId}`,
+      `Nama: ${name}`,
+      `WA: ${phone}`,
+      `Jumlah: ${qty} pcs (${weightGram} gr)`,
+      `Metode: ${method === 'ambil' ? 'Ambil Sendiri di Pondok' : `${courierName} ${courierService}`}`,
+      method === 'kirim' ? `Tujuan: ${destinationLabel}` : '',
+      `Total: Rp${total.toLocaleString('id-ID')}`,
+      `Waktu: ${isoWib}`,
+    ].filter(Boolean).join('\n');
 
-    if (metodeKirim !== 'ambil_sendiri') {
-      if (lokasiLabel) lines.push(`Area: ${escHtml(lokasiLabel)}`);
-      lines.push(`Alamat: ${escHtml(alamatLengkap)}`);
-      lines.push(`Estimasi Ongkir: <b>${ongkirCost > 0 ? formatRupiah(ongkirCost) : 'Konfirmasi Admin'}</b> (${escHtml(ongkirLabel)})`);
-    }
-
-    if (subtotal > 0) {
-      lines.push(`Subtotal Kalender: ${formatRupiah(subtotal)}`);
-      lines.push(`Total Estimasi: <b>${formatRupiah(totalEstimasi)}</b>`);
-    }
-
-    if (catatan) lines.push(`Catatan: ${escHtml(catatan)}`);
-
-    const text = lines.join('\n').slice(0, 3900);
-
-    try {
-      const tgRes = await fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: tgChatId,
-          text,
-          parse_mode: 'HTML',
-          disable_web_page_preview: true
-        })
-      });
-      if (tgRes.ok) {
-        telegramSent = true;
-      } else {
-        const errData = await tgRes.json().catch(() => ({}));
-        telegramError = errData?.description || `HTTP ${tgRes.status}`;
-      }
-    } catch (err) {
-      telegramError = err?.message || 'Gagal kirim Telegram.';
-    }
+    fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: tgChatId, text: tgText }),
+    }).catch(() => {});
   }
 
-  // 2) Sinkronisasi ke tab PO kalender-bvh
-  let poSynced = false;
-  let poError = '';
-  const poUrl = String(env.PO_SYNC_URL || '').trim();
-  const poSecret = String(env.PO_SYNC_SECRET || '').trim();
-
-  if (poUrl && poSecret) {
-    const noteParts = [
-      `Order ${orderId}`,
-      `WA ${waRaw}`,
-      metodeKirim === 'ambil_sendiri' ? 'Ambil Sendiri' : `Kirim (${ongkirLabel})`,
-      lokasiLabel ? `Area: ${lokasiLabel}` : '',
-      alamatLengkap ? `Alamat: ${alamatLengkap}` : '',
-      ongkirCost > 0 ? `Est. Ongkir ${formatRupiah(ongkirCost)}` : '',
-      catatan ? `Catatan: ${catatan}` : ''
-    ].filter(Boolean);
-
-    try {
-      const poRes = await fetch(poUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Sync-Secret': poSecret
-        },
-        body: JSON.stringify({
-          external_ref: orderId,
-          source: 'web_po',
-          nama,
-          qty,
-          payment_status: 'belum_lunas',
-          catatan: noteParts.join(' • ').slice(0, 600)
-        })
-      });
-      if (poRes.ok) {
-        poSynced = true;
-      } else {
-        const errBody = await poRes.json().catch(() => ({}));
-        poError = errBody?.error || `HTTP ${poRes.status}`;
-      }
-    } catch (err) {
-      poError = err?.message || 'Gagal sinkron ke tab PO.';
-    }
-  }
-
-  return json({
+  return jsonRes({
     ok: true,
-    order_id: orderId,
-    waktu_wib: waktuWib,
-    berat_gram: beratGram,
-    unit_price: serverUnitPrice,
-    subtotal,
-    ongkir_cost: ongkirCost,
-    total_estimasi: totalEstimasi,
-    telegram_sent: telegramSent,
-    telegram_error: telegramError || undefined,
-    po_synced: poSynced,
-    po_error: poError || undefined
-  }, 200);
+    synced: true,
+    ...orderPayload,
+  });
 }
