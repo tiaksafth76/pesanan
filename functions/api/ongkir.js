@@ -1,148 +1,170 @@
 const RAJAONGKIR_BASE = 'https://rajaongkir.komerce.id/api/v1';
 const WEIGHT_GRAMS_PER_PCS = 334;
-const ALLOWED_COURIERS = 'jne:jnt:sicepat:pos:anteraja';
+const MAX_QTY = 100;
+const ALLOWED_COURIERS = new Set(['jnt', 'pos']);
 
-function json(data, status = 200) {
+function jsonRes(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store'
-    }
+      'Cache-Control': 'no-store',
+    },
   });
 }
 
 function isSameOrigin(request) {
-  const reqOrigin = request.headers.get('Origin') || '';
-  const referer = request.headers.get('Referer') || '';
-  const urlOrigin = new URL(request.url).origin;
-
-  if (reqOrigin) return reqOrigin === urlOrigin;
-  if (referer) {
+  const reqOrigin = new URL(request.url).origin;
+  const origin = request.headers.get('Origin');
+  if (origin) {
     try {
-      return new URL(referer).origin === urlOrigin;
+      return new URL(origin).origin === reqOrigin;
     } catch {
       return false;
     }
   }
-  return true;
+  const referer = request.headers.get('Referer');
+  if (referer) {
+    try {
+      return new URL(referer).origin === reqOrigin;
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
-// GET /api/ongkir?search=purwokerto
+function sanitizeCouriers(raw) {
+  const parts = String(raw || 'jnt:pos')
+    .toLowerCase()
+    .split(':')
+    .map((c) => c.trim())
+    .filter((c) => ALLOWED_COURIERS.has(c));
+  const unique = [...new Set(parts)];
+  return unique.length > 0 ? unique.join(':') : 'jnt:pos';
+}
+
 export async function onRequestGet({ request, env }) {
   if (!isSameOrigin(request)) {
-    return json({ ok: false, error: 'Akses ditolak.' }, 403);
+    return jsonRes({ ok: false, error: 'Akses ditolak.' }, 403);
   }
 
   const apiKey = String(env.RAJAONGKIR_API_KEY || '').trim();
   if (!apiKey) {
-    return json({ ok: false, configured: false, error: 'RAJAONGKIR_API_KEY belum dipasang.' }, 200);
+    return jsonRes({ ok: false, configured: false, error: 'API RajaOngkir belum dikonfigurasi.' }, 503);
   }
 
   const url = new URL(request.url);
-  const search = String(url.searchParams.get('search') || '').trim().slice(0, 60);
-  if (search.length < 3) {
-    return json({ ok: true, data: [] }, 200);
+  const q = String(url.searchParams.get('q') || '').trim().slice(0, 80);
+  if (q.length < 3) {
+    return jsonRes({ ok: false, error: 'Masukkan minimal 3 huruf nama kecamatan/kota.' }, 400);
   }
 
   try {
-    const endpoint = `${RAJAONGKIR_BASE}/destination/domestic-destination?search=${encodeURIComponent(search)}&limit=8&offset=0`;
-    const res = await fetch(endpoint, {
+    const endpoint = `${RAJAONGKIR_BASE}/destination/domestic-destination?search=${encodeURIComponent(q)}&limit=8&offset=0`;
+    const resp = await fetch(endpoint, {
       method: 'GET',
-      headers: { key: apiKey }
+      headers: {
+        key: apiKey,
+        Accept: 'application/json',
+      },
     });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      return json({
-        ok: false,
-        error: body?.meta?.message || `Gagal cari lokasi (${res.status}).`,
-        data: []
-      }, 200);
+
+    const payload = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      const msg = payload?.meta?.message || 'Gagal mencari lokasi tujuan.';
+      return jsonRes({ ok: false, error: msg }, resp.status >= 400 ? resp.status : 502);
     }
 
-    const rows = Array.isArray(body?.data) ? body.data.map((item) => ({
+    const list = Array.isArray(payload?.data) ? payload.data : [];
+    const data = list.slice(0, 8).map((item) => ({
       id: item.id,
-      label: item.label || [item.subdistrict_name, item.district_name, item.city_name, item.province_name].filter(Boolean).join(', '),
-      zip_code: item.zip_code || ''
-    })) : [];
+      label: String(item.label || ''),
+      zip_code: String(item.zip_code || ''),
+    }));
 
-    return json({ ok: true, configured: true, data: rows }, 200);
-  } catch (err) {
-    return json({ ok: false, error: err?.message || 'Gagal menghubungi API ongkir.', data: [] }, 500);
+    return jsonRes({ ok: true, configured: true, data });
+  } catch {
+    return jsonRes({ ok: false, error: 'Koneksi ke layanan ongkir sedang bermasalah.' }, 502);
   }
 }
 
-// POST /api/ongkir  { destination_id, qty }
 export async function onRequestPost({ request, env }) {
   if (!isSameOrigin(request)) {
-    return json({ ok: false, error: 'Akses ditolak.' }, 403);
+    return jsonRes({ ok: false, error: 'Akses ditolak.' }, 403);
   }
 
   const apiKey = String(env.RAJAONGKIR_API_KEY || '').trim();
-  const originId = String(env.RAJAONGKIR_ORIGIN_ID || '').trim();
-
-  if (!apiKey || !originId) {
-    return json({
-      ok: false,
-      configured: false,
-      error: 'RAJAONGKIR_API_KEY atau RAJAONGKIR_ORIGIN_ID belum dipasang.'
-    }, 200);
+  const originId = String(env.RAJAONGKIR_ORIGIN_ID || '73038').trim();
+  if (!apiKey) {
+    return jsonRes({ ok: false, error: 'API RajaOngkir belum dikonfigurasi.' }, 503);
   }
 
-  let payload = {};
+  let body;
   try {
-    payload = await request.json();
+    body = await request.json();
   } catch {
-    return json({ ok: false, error: 'Format JSON tidak valid.' }, 400);
+    return jsonRes({ ok: false, error: 'Format permintaan tidak valid.' }, 400);
   }
 
-  const destinationId = String(payload.destination_id || '').trim().replace(/\D+/g, '');
-  const qty = Math.max(1, Math.min(100, Math.floor(Number(payload.qty || 1))));
+  const destinationId = String(body?.destination_id || '').trim();
+  if (!/^\d+$/.test(destinationId)) {
+    return jsonRes({ ok: false, error: 'Pilih tujuan dari daftar pencarian terlebih dahulu.' }, 400);
+  }
+
+  const qty = Math.floor(Number(body?.qty));
+  if (!Number.isFinite(qty) || qty < 1 || qty > MAX_QTY) {
+    return jsonRes({ ok: false, error: `Jumlah pesanan harus antara 1 sampai ${MAX_QTY} pcs.` }, 400);
+  }
+
+  const courier = sanitizeCouriers(body?.courier);
   const weight = qty * WEIGHT_GRAMS_PER_PCS;
-
-  if (!destinationId) {
-    return json({ ok: false, error: 'Tujuan belum dipilih.' }, 400);
-  }
 
   try {
     const form = new URLSearchParams();
     form.set('origin', originId);
     form.set('destination', destinationId);
     form.set('weight', String(weight));
-    form.set('courier', ALLOWED_COURIERS);
+    form.set('courier', courier);
 
-    const res = await fetch(`${RAJAONGKIR_BASE}/calculate/domestic-cost`, {
+    const resp = await fetch(`${RAJAONGKIR_BASE}/calculate/domestic-cost`, {
       method: 'POST',
       headers: {
         key: apiKey,
-        'Content-Type': 'application/x-www-form-urlencoded'
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Accept: 'application/json',
       },
-      body: form.toString()
+      body: form.toString(),
     });
 
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      return json({
-        ok: false,
-        error: body?.meta?.message || `Gagal hitung ongkir (${res.status}).`,
-        data: []
-      }, 200);
+    const payload = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      const msg = payload?.meta?.message || 'Gagal menghitung ongkos kirim.';
+      return jsonRes({ ok: false, error: msg }, resp.status >= 400 ? resp.status : 502);
     }
 
-    const services = Array.isArray(body?.data) ? body.data
-      .map((s) => ({
-        name: s.name || s.code || '',
-        code: String(s.code || '').toUpperCase(),
-        service: s.service || '',
-        description: s.description || '',
-        cost: Number(s.cost || 0),
-        etd: s.etd || ''
+    const rawList = Array.isArray(payload?.data) ? payload.data : [];
+    const filtered = rawList
+      .filter((item) => ALLOWED_COURIERS.has(String(item.code || '').toLowerCase()))
+      .map((item) => ({
+        name: String(item.name || item.code || '').trim(),
+        code: String(item.code || '').toLowerCase().trim(),
+        service: String(item.service || '').trim(),
+        description: String(item.description || '').trim(),
+        cost: Number(item.cost) || 0,
+        etd: String(item.etd || '').trim(),
       }))
-      .filter((s) => s.cost > 0)
-      .sort((a, b) => a.cost - b.cost) : [];
+      .sort((a, b) => a.cost - b.cost);
 
-    return json({ ok: true, configured: true, weight_grams: weight, data: services }, 200);
-  } catch (err) {
-    return json({ ok: false, error: err?.message || 'Gagal menghitung ongkir.', data: [] }, 500);
+    return jsonRes({
+      ok: true,
+      origin_id: originId,
+      destination_id: destinationId,
+      weight_gram: weight,
+      courier,
+      data: filtered,
+    });
+  } catch {
+    return jsonRes({ ok: false, error: 'Gagal terhubung ke layanan hitung ongkir.' }, 502);
   }
 }
