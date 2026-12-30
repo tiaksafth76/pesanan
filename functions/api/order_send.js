@@ -170,7 +170,7 @@ export async function onRequestPost({ request, env }) {
   if (!syncUrl || !syncSecret) {
     return jsonRes({
       ok: false,
-      error: 'Koneksi sinkronisasi ke tab PO belum dikonfigurasi di server.',
+      error: 'Koneksi sinkronisasi ke tab Order belum dikonfigurasi di server.',
     }, 503);
   }
 
@@ -182,7 +182,7 @@ export async function onRequestPost({ request, env }) {
     ? `${address} (${destinationLabel})`
     : 'Ambil di Pondok (Pon.Pes Darussalam Purwokerto)';
 
-  // Keterangan otomatis lengkap agar langsung terbaca di tab PO
+  // Keterangan bersih tanpa awalan "Web Order"
   const baseKeterangan = method === 'ambil'
     ? `Ambil di Pondok`
     : `Kirim ke ${destinationLabel} (${address}) • ${metodeLabel} (${formatRp(shippingCost)})`;
@@ -193,7 +193,9 @@ export async function onRequestPost({ request, env }) {
 
   const syncPayload = {
     external_ref: orderId,
+    source: 'web_po',
     nama: name,
+    kelompok: metodeLabel,
     no_wa: phone,
     whatsapp: phone,
     jumlah: qty,
