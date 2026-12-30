@@ -594,9 +594,13 @@
           <span>Ongkos Kirim</span>
           <strong id="sumOngkir">Belum dipilih</strong>
         </div>
+        <div class="sum-row" id="sumPackingRow">
+          <span>Biaya Packing (per 5 pcs)</span>
+          <strong id="sumPacking">Rp2.000</strong>
+        </div>
         <div class="sum-row total">
           <span>Total Bayar</span>
-          <span id="sumTotal">Rp35.000</span>
+          <span id="sumTotal">Rp37.000</span>
         </div>
 
         <div id="ongkirGuard" class="alert alert-warn" style="margin-top: 12px;">
@@ -653,6 +657,8 @@
       unitPrice: 35000,
       weightPerPcs: 334,
       maxQty: 100,
+      packingFeePerBatch: 2000,
+      packingBatchSize: 5,
       adminWa: '6285729974691',
       adminWaDisplay: '085729974691',
       qrisImage: 'qris.jpg',
@@ -698,6 +704,11 @@
       return v;
     }
 
+    function calcPackingFee(qty, method) {
+      if (method !== 'kirim') return 0;
+      return Math.ceil(qty / CONFIG.packingBatchSize) * CONFIG.packingFeePerBatch;
+    }
+
     function initQris(imgId, dlId, boxId, merchantId) {
       const img = $(imgId);
       const dl = $(dlId);
@@ -734,12 +745,15 @@
       const qty = getQty();
       const weight = qty * CONFIG.weightPerPcs;
       const subtotal = qty * CONFIG.unitPrice;
+      const packing = calcPackingFee(qty, state.method);
 
       $('qtySummary').textContent = `${weight.toLocaleString('id-ID')} gr • ${rp(subtotal)}`;
       $('sumQty').textContent = qty;
       $('sumUnit').textContent = rp(CONFIG.unitPrice);
       $('sumSubtotal').textContent = rp(subtotal);
       $('sumWeight').textContent = fmtWeight(weight);
+      $('sumPackingRow').classList.toggle('hidden', state.method !== 'kirim');
+      $('sumPacking').textContent = rp(packing);
 
       if (state.method === 'ambil') {
         $('sumOngkir').textContent = 'Gratis (Ambil di Pondok)';
@@ -748,11 +762,11 @@
       } else if (state.selectedRate) {
         const ongkir = Number(state.selectedRate.cost) || 0;
         $('sumOngkir').textContent = `${rp(ongkir)} (${state.selectedRate.code.toUpperCase()} ${state.selectedRate.service})`;
-        $('sumTotal').textContent = rp(subtotal + ongkir);
+        $('sumTotal').textContent = rp(subtotal + ongkir + packing);
         $('ongkirGuard').classList.add('hidden');
       } else {
         $('sumOngkir').textContent = 'Belum dipilih';
-        $('sumTotal').textContent = rp(subtotal);
+        $('sumTotal').textContent = rp(subtotal + packing);
         $('ongkirGuard').classList.remove('hidden');
       }
     }
@@ -1042,6 +1056,9 @@
       }
       rows.push(['Subtotal', rp(order.subtotal)]);
       rows.push(['Ongkos Kirim', order.method === 'ambil' ? 'Gratis' : rp(order.shipping_cost)]);
+      if (order.method === 'kirim') {
+        rows.push(['Biaya Packing', rp(order.packing_fee || 0)]);
+      }
       rows.push(['Total Transfer', rp(order.total)]);
       if (order.notes) rows.push(['Catatan', order.notes]);
 
@@ -1060,6 +1077,11 @@
       if (order.method === 'kirim') {
         waLines.push(`• Tujuan: ${order.destination_label}`);
         waLines.push(`• Alamat: ${order.address}`);
+      }
+      waLines.push(`• Subtotal: ${rp(order.subtotal)}`);
+      if (order.method === 'kirim') {
+        waLines.push(`• Ongkos Kirim: ${rp(order.shipping_cost)}`);
+        waLines.push(`• Biaya Packing: ${rp(order.packing_fee || 0)}`);
       }
       waLines.push(`• Total Bayar: ${rp(order.total)}`);
       if (order.notes) waLines.push(`• Catatan: ${order.notes}`);
