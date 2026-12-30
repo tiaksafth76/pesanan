@@ -1,5 +1,7 @@
 const WEIGHT_GRAMS_PER_PCS = 334;
 const DEFAULT_UNIT_PRICE = 35000;
+const PACKING_FEE_PER_BATCH = 2000;
+const PACKING_BATCH_SIZE = 5;
 const MAX_QTY = 100;
 const ALLOWED_COURIERS = new Set(['jnt', 'pos']);
 
@@ -159,7 +161,10 @@ export async function onRequestPost({ request, env }) {
   const unitPrice = Number.isFinite(envPrice) && envPrice > 0 ? Math.floor(envPrice) : DEFAULT_UNIT_PRICE;
   const weightGram = qty * WEIGHT_GRAMS_PER_PCS;
   const subtotal = qty * unitPrice;
-  const total = subtotal + shippingCost;
+  const packingFee = method === 'kirim'
+    ? Math.ceil(qty / PACKING_BATCH_SIZE) * PACKING_FEE_PER_BATCH
+    : 0;
+  const total = subtotal + shippingCost + packingFee;
 
   const { yymmdd, isoWib } = getJakartaParts();
   const orderId = generateOrderId(yymmdd);
@@ -185,7 +190,7 @@ export async function onRequestPost({ request, env }) {
   // Keterangan bersih tanpa awalan "Web Order"
   const baseKeterangan = method === 'ambil'
     ? `Ambil di Pondok`
-    : `Kirim ke ${destinationLabel} (${address}) • ${metodeLabel} (${formatRp(shippingCost)})`;
+    : `Kirim ke ${destinationLabel} (${address}) • ${metodeLabel} (${formatRp(shippingCost)}) • Packing ${formatRp(packingFee)}`;
 
   const autoNote = notes
     ? `${baseKeterangan} • Catatan: ${notes}`
@@ -203,6 +208,7 @@ export async function onRequestPost({ request, env }) {
     harga_satuan: unitPrice,
     subtotal,
     ongkir: shippingCost,
+    packing_fee: packingFee,
     total_bayar: total,
     metode: metodeLabel,
     kurir: metodeLabel,
@@ -271,6 +277,7 @@ export async function onRequestPost({ request, env }) {
       `Metode: ${metodeLabel}`,
       method === 'kirim' ? `Tujuan: ${destinationLabel}` : '',
       method === 'kirim' ? `Alamat: ${address}` : '',
+      method === 'kirim' ? `Packing: ${formatRp(packingFee)}` : '',
       `Total: ${formatRp(total)}`,
       notes ? `Catatan: ${notes}` : '',
       `Waktu: ${isoWib}`,
@@ -294,6 +301,7 @@ export async function onRequestPost({ request, env }) {
     unit_price: unitPrice,
     subtotal,
     shipping_cost: shippingCost,
+    packing_fee: packingFee,
     total,
     method,
     destination_id: destinationId,
